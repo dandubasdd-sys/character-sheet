@@ -1,0 +1,47 @@
+# Character Sheet
+
+Play from an MPMB character sheet PDF on a phone or computer: hit points, spells, features, gear, session notes and dice. Export the same kind of PDF again at any time.
+
+It runs in the browser, installs like an app, works offline and updates itself from this repository. Characters are saved only on the device they were opened on. Nothing is uploaded.
+
+## For players
+
+1. Open the app's link.
+2. Install it.
+   - **Android:** tap **Install the app** on the start page.
+   - **iPhone or iPad:** in Safari, tap Share, then **Add to Home Screen**. Do this before you open your sheet, because the installed app keeps its own characters.
+   - **Computer:** use Chrome or Edge and choose **Install the app**. Other browsers can use the page without installing it.
+3. Open your fillable MPMB character sheet PDF. Flattened or printed copies do not work.
+
+Export the PDF now and then as a backup, and to move a character to another device. Clearing the browser's data for this site deletes the characters saved there.
+
+## Updates
+
+The app looks for a new version when it opens and while it is in use. It downloads the changes in the background, checks every file, then shows **Update ready**. Choosing **Later** is safe: the update is used the next time the app is fully closed and opened. Characters are kept.
+
+## Setting up GitHub Pages (once)
+
+1. Put these files in a public repository named `character-sheet`, on the `main` branch.
+2. Open **Settings**, then **Pages**.
+3. Under **Build and deployment**, choose **Deploy from a branch**, then `main` and `/docs`, and save.
+4. After a minute or two the app is at `https://YOUR-NAME.github.io/character-sheet/`.
+
+Keep the repository name. Browsers tie saved characters to the address, so a new address starts empty. All Pages sites under one GitHub account also share browser storage, so clearing data for one clears it for the others.
+
+## Releasing a new version
+
+1. Change the files in `src/`.
+2. Add an entry at the top of `src/changes.json`. Players see its text in the update message.
+3. Run `npm ci` once, then `npm run build`. This rebuilds `docs/`. It needs Node, Python 3 and bash.
+4. Commit and push to `main`.
+
+To undo a release, revert its commit and push. Players get the older version as an update.
+
+## What is in here
+
+- `docs/`: the finished app that GitHub Pages serves
+- `src/`: the app's source
+- `vendor/`: pdf-lib and pdf.js
+- `THIRD-PARTY.txt`: licences of the libraries and typefaces
+
+No character sheet is included. The app reads the rules from the PDF each player opens. MPMB's Character Record Sheet is by Joost Wijnen: [flapkan.com](https://www.flapkan.com/).

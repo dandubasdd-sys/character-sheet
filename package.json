@@ -1,0 +1,16 @@
+{
+  "name": "character-sheet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plays from an MPMB character sheet PDF",
+  "scripts": {
+    "build": "bash build.sh"
+  },
+  "devDependencies": {
+    "@fontsource/alegreya-sans": "5.3.1",
+    "@fontsource/grenze": "5.3.1",
+    "@jitl/quickjs-singlefile-browser-release-asyncify": "0.32.0",
+    "quickjs-emscripten-core": "0.32.0",
+    "esbuild": "0.28.2"
+  }
+}

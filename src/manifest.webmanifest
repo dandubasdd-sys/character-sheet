@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Character Sheet",
+  "short_name": "Char Sheet",
+  "description": "Play from an MPMB character sheet PDF: hit points, spells, features, gear, notes and dice.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e9e8ea",
+  "theme_color": "#e9e8ea",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
