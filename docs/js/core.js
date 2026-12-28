@@ -124,7 +124,7 @@ async function openBytes(bytes, rec) {
   if (!fast && Store.db) Store.put("bases", rec.id + "/read", { v: READ_V, size: bytes.length, dump, scripts, parts: S.parts }).catch(() => {});
   if (isNew) { await Store.put("bases", rec.id, bytes).catch(() => {}); S.icons = null; }
   if (!S.icons) S.icons = await Eng.query("typeof ButtonIcons === 'undefined' ? {} : ButtonIcons").catch(() => ({}));
-  await Facts.install(); UI.opened(); Save.label = isNew ? "Opened the PDF" : "Opened"; await Save.now(); Cloud.watchNotes(); Cloud.check();
+  await Facts.install(); Notes.back(); UI.opened(); Save.label = isNew ? "Opened the PDF" : "Opened"; await Save.now(); Cloud.watchNotes(); Cloud.check();
 }
 async function openSaved(id, delta, x) {
   const rec = await Store.get("chars", id), base = await Store.get("bases", id); if (!rec || !base) throw new Error("The saved copy of this character is missing. Import the PDF again.");

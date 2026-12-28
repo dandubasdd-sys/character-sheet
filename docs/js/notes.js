@@ -13,24 +13,35 @@ const Notes = {
   waiting() { if (!S.rec || !S.rec.notes) return false; for (const k of ["s", "k"]) for (const i in S.rec.notes[k]) if (S.rec.notes[k][i].p) return true; return false; },
   touch(k, i, ms) { const o = this.N[k][i]; o.t = Date.now(); o.p = 1; Save.show("saving"); clearTimeout(this.t); this.t = setTimeout(() => this.save(), ms === undefined ? 500 : ms); },
   async save() { clearTimeout(this.t); this.t = 0; if (!S.id || !S.rec) return; try { await Store.put("chars", S.id, S.rec); if (!Cloud.on) Save.show("saved"); } catch (e) { console.error(e); Save.show("failed"); } clearTimeout(this.tp); this.tp = setTimeout(() => this.push(), 1200); },
-  // send notes that changed; one at a time
+  // send notes that changed; one at a time, and never over something this device has not read yet
   async push() {
     if (!Cloud.on || this.busy || !S.rec || !S.rec.notes || !Cloud.seen) return; this.busy = true; const id = S.id, N = S.rec.notes; let any = false;
-    try { for (const k of ["s", "k"]) for (const i in N[k]) { const o = N[k][i]; if (!o.p) continue; const t = o.t, b = Object.assign({}, o, { dn: Cloud.dn }); delete b.p; delete b.b; await Cloud.noteRef(id, k, i).set(b); o.b = t; if (o.t === t) delete o.p; any = true; } this.err = ""; }
+    try { for (const k of ["s", "k"]) for (const i in N[k]) {
+      if (!N[k][i].p) continue; const ref = Cloud.noteRef(id, k, i), s = await ref.get(); if (s.metadata.fromCache) throw { code: "unavailable", message: "no fresh copy" }; if (id !== S.id || N !== S.rec.notes) break; if (s.exists && this.take(k, i, s.data())) any = true;
+      const o = N[k][i]; if (!o.p) continue; const t = o.t, on = o.b, b = Object.assign(nBare(o), { dn: Cloud.dn, n: (o.n || 0) + 1, a: (o.a || []).slice(0, 24) }); o.m = (o.m || []).concat(t).slice(-8); nSeen(o, b); await ref.set(b); if (o.b === on) took(o, b); if (o.t === t) delete o.p; any = true;
+    } this.err = ""; }
     catch (e) { console.warn("notes", e); if (e && /invalid_argument|not_granted|revoked/.test(e.code)) this.err = ""; else { this.err = "wait"; clearTimeout(this.tp); this.tp = setTimeout(() => this.push(), 12000); } }
-    this.busy = false; if (any && id === S.id) await Store.put("chars", id, S.rec).catch(() => {}); if (!this.err && this.waiting() && Cloud.on) { clearTimeout(this.tp); this.tp = setTimeout(() => this.push(), 1500); } Save.show(Save.state === "saving" && !this.t ? "saved" : Save.state);
+    this.busy = false; if (any && id === S.id) await Store.put("chars", id, S.rec).catch(() => {}); if (!this.err && this.waiting() && Cloud.on) { clearTimeout(this.tp); this.tp = setTimeout(() => this.push(), 1500); } Save.show(Save.state === "saving" && !this.t ? "saved" : Save.state); if (this.redraw) { this.redraw = false; if (S.view === "sessions") UI.draw(); }
   },
-  // notes that arrive from another device
-  merge(k, docs) {
-    const L = this.N[k], seen = {}; let ch = false; for (const d of docs) {
-      const r = d.data(), i = d.id, l = L[i]; seen[i] = 1; if (!l) { L[i] = Object.assign({}, r, { b: r.t }); ch = true; continue; } if (r.t === l.t || r.t === l.b) continue;
-      if (!l.p) { L[i] = Object.assign({}, r, { b: r.t }); ch = true; continue; }
-      if (k === "s" && !r.del && !l.del && r.text !== l.text) { const a = l.text || "", b = r.text || ""; l.text = a.includes(b) ? a : b.includes(a) ? b : bothLines(a, b); l.t = Date.now(); l.b = r.t; ch = true; } else if (r.t > l.t) { L[i] = Object.assign({}, r, { b: r.t }); ch = true; } else l.b = r.t;
+  // one note as the account has it now. Most of what arrives is this device's own last save coming back, often after more has been typed: that is never merged. True if the note here changed
+  take(k, i, r) {
+    const L = this.N[k], l = L[i], theirs = () => { const o = (L[i] = Object.assign({}, r)); if (l) { o.h = l.h; o.m = l.m; } o.a = []; took(o, r); this.redraw = true; return true; }; if (!l) return theirs();
+    if (r.t === l.t || (l.m || []).includes(r.t) || (l.a || []).includes(r.t)) { if (r.t === l.t) took(l, r); else nSeen(l, r); return false; }
+    // does that version include everything last seen here? a lists the versions it was built on; one from before this list existed, or far ahead, counts as yes
+    const a = r.a || [], knows = a.includes(l.b), ahead = knows || !r.n || r.n - a.length > (l.n || 0); if (!l.p && (k === "k" || ahead)) return theirs();
+    if (k === "s" && !r.del && !l.del) {
+      const h = (l.h || []).slice().reverse(), com = h.filter((x) => a.includes(x.t)), old = com[0] || (ahead && h.find((x) => x.t === l.b)) || null, f = {}; for (const n of ["title", "date"]) f[n] = old && l[n] === old.f[n] ? r[n] : l[n];
+      f.text = merge3(old && com.slice(1).reduce((x, y) => nUnion(x, y.f.text), old.f.text), l.text || "", r.text || "", !com.length); // every version both have in common counts as "already known"
+      const sent = (l.m || []).slice(-1)[0]; if (knows && (!sent || a.includes(sent)) && f.title === r.title && f.date === r.date && sameLines(f.text, r.text || "")) return theirs(); took(l, r); Object.assign(l, f, { t: Math.max(Date.now(), l.t + 1), p: 1 }); return (this.redraw = true);
     }
-    for (const i in L) if (!seen[i] && !L[i].p && !L[i].del) L[i].p = 1; // not stored yet
-    if (ch) { this.save(); if (S.view === "sessions") UI.draw(); } else if (this.waiting()) this.push();
+    if (r.t > l.t) return theirs(); took(l, r); l.p = 1; return false;
   },
-  pack() { const o = { s: {}, k: {} }; if (!S.rec.notes) return null; for (const k of ["s", "k"]) for (const i in S.rec.notes[k]) { const x = S.rec.notes[k][i]; if (x.del) continue; const y = o[k][i] = Object.assign({}, x); delete y.p; delete y.b; } return Object.keys(o.s).length + Object.keys(o.k).length ? o : null; },
+  merge(k, docs) {
+    const L = this.N[k], seen = {}; let ch = false; for (const d of docs) { seen[d.id] = 1; if (this.take(k, d.id, d.data())) ch = true; }
+    for (const i in L) if (!seen[i] && !L[i].p && !L[i].del) L[i].p = 1; // not stored yet
+    if (ch) { this.save(); this.redraw = false; if (S.view === "sessions") UI.draw(); } else if (this.waiting()) this.push();
+  },
+  pack() { const o = { s: {}, k: {} }; if (!S.rec.notes) return null; for (const k of ["s", "k"]) for (const i in S.rec.notes[k]) { const x = S.rec.notes[k][i]; if (x.del) continue; o[k][i] = nBare(x); } return Object.keys(o.s).length + Object.keys(o.k).length ? o : null; },
   unpack(o) { if (!o || !o.s || !o.k) return null; const r = { s: {}, k: {} }; for (const k of ["s", "k"]) for (const i in o[k]) r[k][i] = Object.assign({}, o[k][i], { p: 1 }); return r; },
   // ----- sessions -----
   nextTitle() { const n = this.sessions().map((s) => /(\d+)\s*$/.exec(s.title || "") || /session\s+(\d+)/i.exec(s.title || "")).filter(Boolean).map((m) => Number(m[1])); return "Session " + ((n.length ? Math.max(...n) : 0) + 1); },
@@ -38,10 +49,43 @@ const Notes = {
   current() { const l = this.sessions(); if (!l.some((s) => s.i === NF.cur)) NF.cur = l.length ? l[0].i : ""; return NF.cur; },
   key(y, name, text, s, x) { const i = rid(); this.N.k[i] = Object.assign({ y, name: name.trim().slice(0, 120), text: (text || "").trim().slice(0, 4000), s: s || "", at: Date.now(), t: 0 }, x); this.touch("k", i); return i; }
 };
-addEventListener("pagehide", () => { if (Notes.t) Notes.save(); }); document.addEventListener("visibilitychange", () => { if (document.hidden && Notes.t) Notes.save(); });
+// leaving with something not saved yet: the browser may stop a normal save half way, so the open session is also put where it is written at once
+Notes.leave = function () { if (!this.t || !S.rec) return; const s = this.N.s[NF.cur]; if (s && !s.del) pref.set("nleft", { id: S.id, i: NF.cur, title: s.title, date: s.date, text: s.text, at: s.at, t: s.t }); this.save(); };
+Notes.back = function () { const d = pref.get("nleft", null); if (!d || d.id !== S.id) return; pref.set("nleft", null); const s = this.N.s[d.i]; if (s ? s.del || s.t >= d.t : !d.text) return; this.N.s[d.i] = Object.assign({}, s, { title: d.title, date: d.date, text: d.text, at: d.at, t: d.t, p: 1 }); this.save(); };
+addEventListener("pagehide", () => Notes.leave()); document.addEventListener("visibilitychange", () => { if (document.hidden) Notes.leave(); });
 
-// two versions of the same notes: everything in the first, then each line only the second has
-function bothLines(a, b) { const had = new Set(a.split("\n").map((x) => x.trim())), more = b.split("\n").filter((x) => x.trim() && !had.has(x.trim())); return more.length ? a.replace(/\s+$/, "") + "\n" + more.join("\n") : a; }
+// kept only on this device: p waiting to be sent, b the version last seen in the account, h the text of the last few versions, m times of this device's own saves
+// kept with each version in the account: n how many came before it, a the versions it was built on
+const NLOC = ["p", "b", "h", "m", "a", "n", "dn"], nBare = (o) => { const b = Object.assign({}, o); NLOC.forEach((n) => delete b[n]); return b; }, nLines = (s) => String(s || "").replace(/\r\n?/g, "\n").split("\n");
+const nPart = (r) => ({ text: r.text || "", title: r.title || "", date: r.date || "" }), nSort = (s) => nLines(s).sort().join("\n"), sameLines = (a, b) => a === b || nSort(a) === nSort(b);
+function nSeen(l, r) { if (r.title === undefined) return; if (!(l.h || []).some((x) => x.t === r.t)) l.h = (l.h || []).concat({ t: r.t, f: nPart(r) }).slice(-10); }
+function took(l, r) { nSeen(l, r); l.b = r.t; l.n = Math.max(l.n || 0, r.n || 0); l.a = [...new Set([r.t, ...[...(l.a || []), ...(r.a || [])].sort((x, y) => y - x)])].slice(0, 30); }
+// which lines of a are still there in b, as pairs of positions
+function nKept(a, b) {
+  let s = 0, x = a.length, y = b.length; const o = []; while (s < x && s < y && a[s] === b[s]) { o.push([s, s]); s++; } const tail = []; while (x > s && y > s && a[x - 1] === b[y - 1]) { x--; y--; tail.unshift([x, y]); }
+  const n = x - s, m = y - s; if (n && m && n * m < 4e6) { const T = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1)); for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) T[i][j] = a[s + i] === b[s + j] ? T[i + 1][j + 1] + 1 : Math.max(T[i + 1][j], T[i][j + 1]); for (let i = 0, j = 0; i < n && j < m; ) if (a[s + i] === b[s + j]) { o.push([s + i, s + j]); i++; j++; } else if (T[i + 1][j] >= T[i][j + 1]) i++; else j++; }
+  return o.concat(tail);
+}
+// all lines of x and y, in order
+function nUnion(x, y) { const A = nLines(x), B = nLines(y), o = []; let i = 0, j = 0; for (const [p, q] of nKept(A, B).concat([[A.length, B.length]])) { o.push(...A.slice(i, p), ...B.slice(j, q)); if (p < A.length) o.push(A[p]); i = p + 1; j = q + 1; } return o.join("\n"); }
+// both devices changed the lines b: mine are a, theirs r. Lines either one removed go; new ones are all kept, but a line that only grew is kept once
+function nBoth(a, r, b) {
+  const o = []; let at = -1; a.forEach((z) => { if (z.trim() && b.includes(z) && !r.includes(z)) { if (at < 0) at = o.length; } else o.push(z); });
+  let top = b.some((z) => r.includes(z)), ti = 0; r.forEach((q) => { const v = q.trim(); if (b.includes(q)) top = false; if (!v || b.includes(q) || o.some((z) => z.trim() === v || z.trim().startsWith(v))) return; const i = o.findIndex((z) => z.trim().length > 3 && v.startsWith(z.trim())); if (i >= 0) o[i] = q; else if (top) { o.splice(ti++, 0, q); at += at >= 0 ? 1 : 0; } else if (at >= 0) o.splice(at++, 0, q); else o.push(q); }); return o;
+}
+// two versions of notes that both started as old (null if that is not known). loose: old is only a guess, so half-typed lines may be in either
+function merge3(old, mine, theirs, loose) {
+  if (mine === theirs) return mine; let A = nLines(mine), R = nLines(theirs); const B = old === null || old === undefined ? null : nLines(old), eq = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
+  if (!B) return nBoth(A, R, []).join("\n"); if (eq(A, B)) return theirs; if (eq(R, B)) return mine;
+  // a line both sides already have, wherever it is, comes in once
+  const isNew = (z) => z.trim() && !B.includes(z); R = R.filter((v) => !isNew(v) || !A.some((z) => isNew(z) && (z === v || (loose && z.startsWith(v.trim()))))); if (loose) A = A.filter((z) => !isNew(z) || !R.some((v) => isNew(v) && v !== z && v.startsWith(z.trim())));
+  const ka = new Map(nKept(B, A)), kr = new Map(nKept(B, R)), out = []; let i = 0, x = 0, y = 0;
+  for (let n = 0; n <= B.length; n++) { const end = n === B.length; if (!end && !(ka.has(n) && kr.has(n))) continue; const p = end ? A.length : ka.get(n), q = end ? R.length : kr.get(n), a = A.slice(x, p), r = R.slice(y, q), b = B.slice(i, n); out.push(...(eq(a, b) ? r : eq(r, b) || eq(a, r) ? a : nBoth(a, r, b))); if (!end) out.push(B[n]); i = n + 1; x = p + 1; y = q + 1; }
+  // whatever moved about: a line both have, or that one of them wrote, is there, and no more often than in either
+  for (const [M, O] of [[A, R], [R, A]]) M.forEach((z, at) => { if (!z.trim() || (B.includes(z) && !O.includes(z)) || out.some((v) => v.startsWith(z))) return; let k = at - 1; while (k >= 0 && !out.includes(M[k])) k--; out.splice(k < 0 ? 0 : out.indexOf(M[k]) + 1, 0, z); });
+  const count = (l, z) => l.filter((v) => v === z).length; for (let k = out.length - 1; k >= 0; k--) if (out[k].trim() && count(out, out[k]) > Math.max(1, count(A, out[k]), count(R, out[k]))) out.splice(k, 1);
+  return out.join("\n");
+}
 // "Cloak of Elvenkind: grey, from the crypt" becomes a name and a detail
 const TAG = /^\s*(?:[-*•–]\s*)?(items?|loot|treasure|abilit(?:y|ies)|features?|feats?|spells?|npcs?|persons?|people|places?|locations?|quests?|hooks?|to-?do)\s*[:–-]\s*(.+)$/i;
 const tagType = (t) => { t = t.toLowerCase(); return /^(item|loot|treas)/.test(t) ? "item" : /^(abil|feat|spell)/.test(t) ? "ability" : /^(npc|person|people)/.test(t) ? "person" : /^(place|loc)/.test(t) ? "place" : "quest"; };
@@ -81,7 +125,7 @@ Views.sessions = () => {
   if (!s) return '<div class="blank"><h2>Session notes</h2><p>Start a page for each session and type as you play. Anything worth keeping, such as a new item, an ability or a name, can be saved as a key note and added to your sheet from there.</p>' + btn("nnew", "Start session notes", "main") + "</div>" + (ks.length ? keyPanel(ks, "") : "");
   setTimeout(() => { grow(); sugDraw(); });
   const side = '<div class="nl">' + btn("nnew", "New session", "main") + '<div class="nls">' + l.map((x) => '<button type="button" data-a="nopen" data-i="' + x.i + '"' + (x.i === cur ? ' aria-current="true"' : "") + "><b>" + (esc(x.title) || "Untitled") + "</b><small>" + esc(dayName(x.date)) + "</small></button>").join("") + '</div><label class="nsl"><span>Session</span><select id="nsel">' + l.map((x) => '<option value="' + x.i + '"' + (x.i === cur ? " selected" : "") + ">" + (esc(x.title) || "Untitled") + (x.date ? ", " + esc(dayName(x.date)) : "") + "</option>").join("") + "</select></label></div>";
-  return '<div class="ses">' + side + '<div class="ne">' + card("Notes", '<div class="nh"><label class="fl"><span>Title</span><input id="nt-title" data-live maxlength="120" value="' + esc(s.title) + '"></label><label class="fl"><span>Date</span><input id="nt-date" data-live type="date" value="' + esc(s.date) + '"></label></div><textarea id="nt-text" data-live rows="9" maxlength="60000" aria-label="Session notes" placeholder="What happened? Type as you play.">' + esc(s.text) + '</textarea><div class="nsv" role="group" aria-label="Save as a key note"><span>Save selected text, or the line you are on, as</span><div class="chips">' + KT.map(([y, t]) => btn("nkey", t, "", { y })).join("") + '</div></div><div id="nsug"></div>') +
+  return '<div class="ses" data-cur="' + cur + '">' + side + '<div class="ne">' + card("Notes", '<div class="nh"><label class="fl"><span>Title</span><input id="nt-title" data-live maxlength="120" value="' + esc(s.title) + '"></label><label class="fl"><span>Date</span><input id="nt-date" data-live type="date" value="' + esc(s.date) + '"></label></div><textarea id="nt-text" data-live rows="9" maxlength="60000" aria-label="Session notes" placeholder="What happened? Type as you play.">' + esc(s.text) + '</textarea><div class="nsv" role="group" aria-label="Save as a key note"><span>Save selected text, or the line you are on, as</span><div class="chips">' + KT.map(([y, t]) => btn("nkey", t, "", { y })).join("") + '</div></div><div id="nsug"></div>') +
     '<div class="btns">' + btn("npdf", s.pdf ? "Update the PDF notes page" : "Copy to a PDF notes page", "") + btn("ndels", "Delete session", "lnk") + "</div></div>" + keyPanel(ks, cur) + "</div>";
 };
 function keyPanel(ks, cur) {
@@ -89,7 +133,21 @@ function keyPanel(ks, cur) {
   return '<div class="nk">' + card("Key notes", (cur ? '<div class="chips"><button type="button" data-a="nall" data-v="" class="' + (all ? "" : "on") + '" aria-pressed="' + !all + '">This session</button><button type="button" data-a="nall" data-v="1" class="' + (all ? "on" : "") + '" aria-pressed="' + all + '">All sessions <small>' + ks.length + "</small></button></div>" : "") + (cnt.length > 1 || NF.y ? '<div class="chips flt">' + [["", "All"]].concat(cnt).map(([y, t, n]) => '<button type="button" data-a="nty" data-v="' + y + '" class="' + (NF.y === y ? "on" : "") + '" aria-pressed="' + (NF.y === y) + '">' + t + (n ? " <small>" + n + "</small>" : "") + "</button>").join("") + "</div>" : "") + (all && ks.length > 6 ? '<div class="filt"><input type="search" id="nq" placeholder="Search key notes" aria-label="Search key notes" value="' + esc(NF.q) + '"></div>' : "") +
     (l.length ? '<div class="kns">' + l.map((k) => '<article class="kn' + (k.done ? " done" : "") + '"><p><small>' + ktn(k.y) + "</small><b>" + esc(k.name) + "</b></p>" + (k.text ? '<p class="long">' + esc(k.text) + "</p>" : "") + '<p class="kf">' + [all && nS[k.s] && !nS[k.s].del ? esc(nS[k.s].title) : "", k.on ? "On the sheet: " + esc(k.on) : ""].filter(Boolean).join(" · ") + '</p><div class="btns">' + (k.y === "quest" ? btn("ndone", k.done ? "Reopen" : "Mark done", "sm", { i: k.i }) : "") + (k.on || !/^(item|ability)$/.test(k.y) ? "" : btn("nsheet", "Add to sheet", "sm", { i: k.i })) + btn("nedit", "Edit", "sm", { i: k.i }) + "</div></article>").join("") + "</div>" : '<p class="emp">' + (q || NF.y ? "No key notes match." : cur && !all ? "None from this session yet. Select some text in your notes and choose what it is." : "No key notes yet.") + "</p>"), btn("nadd", "Add", "sm")) + "</div>";
 }
-function grow() { const t = $("#nt-text"); if (!t) return; const y = scrollY; t.style.height = "auto"; t.style.height = Math.max(220, t.scrollHeight + 4) + "px"; if (scrollY !== y) scrollTo(0, y); }
+function grow() { const t = $("#nt-text"); if (!t) return; if (t._v === undefined) t._v = t.value; const y = scrollY; t.style.height = "auto"; t.style.height = Math.max(220, t.scrollHeight + 4) + "px"; if (scrollY !== y) scrollTo(0, y); }
+
+// redraw round the open session: the lists change, the boxes being typed in stay
+let composing = false;
+function notesPatch(m, h) {
+  const a = $(".ses", m); if (!a) return false; const T = document.createElement("template"); T.innerHTML = h; const b = $(".ses", T.content), s = Notes.N.s[a.dataset.cur]; if (!b || !s || b.dataset.cur !== a.dataset.cur) return false;
+  for (const q of [".nl", ".ne > .btns", ".nk"]) { const x = $(q, a), y = $(q, b); if (!x || !y) return false; if (x.innerHTML === y.innerHTML) continue; const f = x.contains(document.activeElement) ? document.activeElement : null, id = f && f.id, st = f && f.selectionStart; x.innerHTML = y.innerHTML; if (id) { const e = document.getElementById(id); if (e) { e.focus({ preventScroll: true }); if (st != null) try { e.setSelectionRange(st, st); } catch (z) {} } } }
+  nPut($("#nt-title"), s.title); nPut($("#nt-date"), s.date); if (!composing && nPut($("#nt-text"), s.text)) { $("#nt-text")._v = $("#nt-text").value; grow(); } return true;
+}
+// change a box's text without losing the place in it
+function nPut(e, v) {
+  v = String(v || ""); const o = e.value; if (o === v) return false; const on = document.activeElement === e && e.type !== "date", p = on ? [e.selectionStart, e.selectionEnd] : null; e.value = v; if (!p) return true;
+  let i = 0; while (i < o.length && i < v.length && o[i] === v[i]) i++; let j = 0; while (j < o.length - i && j < v.length - i && o[o.length - 1 - j] === v[v.length - 1 - j]) j++; const at = (c) => (c <= i ? c : c >= o.length - j ? c + v.length - o.length : Math.min(c, v.length - j)); try { e.setSelectionRange(at(p[0]), at(p[1])); } catch (x) {} return true;
+}
+document.addEventListener("compositionstart", (e) => { if (e.target.id === "nt-text") composing = true; }); document.addEventListener("compositionend", (e) => { if (e.target.id === "nt-text") { composing = false; UI.later(); } }); document.addEventListener("focusout", (e) => { if (e.target.id === "nt-text" && composing) { composing = false; UI.later(); } });
 
 async function keyDlg(k) {
   const n = !k.i; k = Object.assign({ y: "item", name: "", text: "" }, k); let y = k.y;
@@ -147,5 +205,5 @@ const NACT = {
   ndels: async () => { const i = NF.cur, s = Notes.N.s[i], ks = Notes.keys().filter((k) => k.s === i).length; if ((s.text || ks) && (await Dlg.ask("Delete " + (s.title || "this session") + "?", "Its notes are removed from all your devices." + (ks ? " The " + ks + " key note" + (ks > 1 ? "s" : "") + " you saved from it stay." : ""), ["Delete", "Cancel"], { cls: "narrow" })).b !== 0) return; s.del = true; Notes.touch("s", i); NF.cur = ""; UI.draw(); toast("Session deleted", "Undo", () => { delete s.del; Notes.touch("s", i); NF.cur = i; UI.draw(); }); }
 };
 let sugT = 0;
-document.addEventListener("input", (e) => { const m = { "nt-title": "title", "nt-date": "date", "nt-text": "text" }[e.target.id]; if (e.target.id === "nq") { NF.q = e.target.value; UI.later(); } if (!m || !S.rec || !Notes.N.s[NF.cur]) return; Notes.N.s[NF.cur][m] = e.target.value; Notes.touch("s", NF.cur, 700); if (m === "text") { grow(); clearTimeout(sugT); sugT = setTimeout(() => sugDraw(), 900); } });
+document.addEventListener("input", (e) => { const m = { "nt-title": "title", "nt-date": "date", "nt-text": "text" }[e.target.id]; if (e.target.id === "nq") { NF.q = e.target.value; UI.later(); } if (!m || !S.rec || !Notes.N.s[NF.cur]) return; const s = Notes.N.s[NF.cur], v = e.target.value; if (m === "text") { const had = e.target._v; s.text = had !== undefined && had !== s.text ? merge3(had, v, s.text) : v; e.target._v = v; /* something arrived that this box does not show yet */ } else s[m] = v; Notes.touch("s", NF.cur, 700); if (m === "text") { grow(); clearTimeout(sugT); sugT = setTimeout(() => sugDraw(), 900); } });
 document.addEventListener("change", (e) => { if (e.target.id === "nsel") { NF.cur = e.target.value; NF.y = ""; UI.draw(); } if (e.target.id === "nt-title" || e.target.id === "nt-date") UI.later(); });
