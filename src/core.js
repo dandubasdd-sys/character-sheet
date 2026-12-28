@@ -45,17 +45,17 @@ const Eng = {
     const inner = { location: window.location, onmessage: null, postMessage: (m) => { m = structuredClone(m); setTimeout(() => live && h.onmessage && h.onmessage({ data: m })); } };
     window.__engine(inner); return h;
   },
-  send(m) { return new Promise((ok, no) => { m.id = ++this.n; this.wait.set(m.id, { ok, no }); this.busy++; this.mark(); this.w.postMessage(m); }); },
+  send(m) { return new Promise((ok, no) => { m.id = ++this.n; this.wait.set(m.id, { ok, no, m: m.m || m.t, t: Date.now() }); this.busy++; this.mark(); this.w.postMessage(m); }); },
   mark() { clearTimeout(this.timer); if (this.busy) this.timer = setTimeout(() => document.body.classList.add("busy"), 350); else document.body.classList.remove("busy"); },
   async msg(m) {
     if (m.t === "progress") { this.onprogress && this.onprogress(m.p, m.s); return; }
     if (m.t === "ask") { document.body.classList.remove("busy"); clearTimeout(this.timer); let r = null; try { r = await Dlg.handle(m.o); } catch (e) { console.error(e); } this.w.postMessage({ t: "ans", r }); this.mark(); return; }
-    const p = this.wait.get(m.id); this.wait.delete(m.id); this.busy--; this.mark(); if (!p) return; if (m.err) p.no(new Error(m.err)); else p.ok(m.r);
+    const p = this.wait.get(m.id); this.wait.delete(m.id); this.busy--; this.mark(); if (!p) return; if (p.m !== "boot" && Date.now() - p.t > 3000) Log.add("slow", "engine took " + ((Date.now() - p.t) / 1000).toFixed(1) + " s for " + p.m); if (m.err) p.no(new Error(m.err)); else p.ok(m.r);
   },
   raw(m, ...a) { return this.send({ t: "call", m, a }); },
   // run something that can change the sheet, show the result, save it
   async run(label, m, ...a) {
-    let r; try { r = JSON.parse(await this.raw(m, ...a)); } catch (e) { console.error(e); toast("That did not work: " + e.message); return null; }
+    Log.add("sheet", label + (m === "commit" && /^[+-]?\d{1,4}$/.test(a[1]) ? ": " + a[1] : "")); let r; try { r = JSON.parse(await this.raw(m, ...a)); } catch (e) { oops(e); return null; }
     apply(r, label); return r;
   },
   async query(code) { return JSON.parse(await this.raw("query", code)); }
@@ -71,7 +71,7 @@ function apply(r, label) {
     if (c.tu !== undefined) { f.tu = c.tu; f.tm = c.tm; if (c.op) f.op = c.op; } });
   if (r.pages) { S.pages = r.pages; Eng.raw("all").then((j) => { const x = JSON.parse(j); S.f = {}; x.fields.forEach((f) => { S.f[f.n] = f; }); S.pages = x.pages; Facts.soon(); if (r.tools) S.tools = r.tools; UI.changed(set, { pages: true, look: true, focus: r.focus }); Save.soon(label); }); return; }
   if (r.tools) S.tools = r.tools;
-  const bad = r.log.filter((l) => l !== "rejected" && /error/i.test(l)); if (bad.length) { console.warn(bad.join("\n")); S.errors = (S.errors || []).concat(bad).slice(-40); toast("The sheet reported a problem while doing that. Details are under Build, Sheet messages."); }
+  const bad = r.log.filter((l) => l !== "rejected" && /error/i.test(l)); if (bad.length) { console.warn(bad.join("\n")); S.errors = (S.errors || []).concat(bad).slice(-40); toast("The sheet reported a problem while doing that. Details are under Build, Sheet messages.", "Report it", () => Rep.ask("bug", "The sheet reported a problem: " + bad[0])); }
   if (set.size) Facts.soon(); const done = () => { UI.changed(set, { pages: !!r.pages, look, focus: r.focus }); if (set.size || r.pages) Save.soon(label); };
   if (fresh.length) Eng.raw("some", fresh).then((j) => { JSON.parse(j).forEach((f) => { S.f[f.n] = f; }); done(); }); else done();
 }
@@ -110,7 +110,7 @@ function newExtras() { return { cond: [], exh: 0, conc: "", slots: {}, rules: {}
 // ---------- opening and exporting ----------
 const READ_V = 1; // raise this when PdfIO.read or PdfIO.parts change what they return
 async function openBytes(bytes, rec) {
-  const prog = (p, s) => UI.loading(p, s);
+  const prog = (p, s) => UI.loading(p, s), T0 = Date.now();
   prog(0.01, "Opening the PDF"); await new Promise((r) => setTimeout(r, 30));
   // what was read from the PDF is kept, so that opening the same character again skips that work
   const kept = rec && Store.db ? await Store.get("bases", rec.id + "/read").catch(() => null) : null, fast = kept && kept.v === READ_V && kept.size === bytes.length; S.ready = false; let dump, scripts, R = null;
@@ -124,20 +124,23 @@ async function openBytes(bytes, rec) {
   if (!fast && Store.db) Store.put("bases", rec.id + "/read", { v: READ_V, size: bytes.length, dump, scripts, parts: S.parts }).catch(() => {});
   if (isNew) { await Store.put("bases", rec.id, bytes).catch(() => {}); S.icons = null; }
   if (!S.icons) S.icons = await Eng.query("typeof ButtonIcons === 'undefined' ? {} : ButtonIcons").catch(() => ({}));
-  await Facts.install(); Notes.back(); UI.opened(); Save.label = isNew ? "Opened the PDF" : "Opened"; await Save.now(); Cloud.watchNotes(); Cloud.check();
+  Log.add("app", (isNew ? "opened a PDF" : "opened a character") + " in " + ((Date.now() - T0) / 1000).toFixed(1) + " s, " + (bytes.length / 1e6).toFixed(1) + " MB"); await Facts.install(); Notes.back(); UI.opened(); Save.label = isNew ? "Opened the PDF" : "Opened"; await Save.now(); Cloud.watchNotes(); Cloud.check();
 }
 async function openSaved(id, delta, x) {
   const rec = await Store.get("chars", id), base = await Store.get("bases", id); if (!rec || !base) throw new Error("The saved copy of this character is missing. Import the PDF again.");
   if (delta !== undefined) { rec.delta = delta; if (x) rec.x = x; S.back = true; } await openBytes(new Uint8Array(base), rec);
 }
+// the character as a PDF; a copy for a problem report leaves the session notes out
+async function makePdf(bare, step) {
+  await Save.now(); const delta = JSON.parse(await fullDelta(S.id, S.rec.delta)), base = await Store.get("bases", S.id), notes = bare ? null : Notes.pack(); await new Promise((r) => setTimeout(r, 30));
+  const out = await PdfIO.write(new Uint8Array(base), delta, S.rec.images || {}, step || (() => {}), { TrackerState: JSON.stringify(Object.assign({}, S.x, notes ? { notes } : {})) });
+  return { name: (txt("PC Name") || "Character").replace(/[^\p{L}\p{N} _.-]+/gu, "").trim().slice(0, 60) + " - Level " + (val("Character Level") || "0") + ".pdf", blob: new Blob([out], { type: "application/pdf" }) };
+}
 async function exportPdf() {
   if (!S.ready) return; UI.loading(0.1, "Collecting your changes");
   try {
-    await Save.now(); const delta = JSON.parse(await fullDelta(S.id, S.rec.delta)), base = await Store.get("bases", S.id); await new Promise((r) => setTimeout(r, 30));
-    let n = 0; const out = await PdfIO.write(new Uint8Array(base), delta, S.rec.images || {}, (s) => UI.loading(Math.min(0.9, 0.2 + 0.12 * n++), s), { TrackerState: JSON.stringify(Object.assign({}, S.x, Notes.pack() ? { notes: Notes.pack() } : {})) });
-    const name = (txt("PC Name") || "Character").replace(/[^\p{L}\p{N} _.-]+/gu, "").trim().slice(0, 60) + " - Level " + (val("Character Level") || "0") + ".pdf"; UI.loading(null);
-    await Dlg.saveFile(name, new Blob([out], { type: "application/pdf" }));
-  } catch (e) { console.error(e); UI.loading(null); Dlg.note("Export failed", "The PDF could not be written. Your character is still saved here.\n\n" + e.message); }
+    let n = 0; const o = await makePdf(false, (s) => UI.loading(Math.min(0.9, 0.2 + 0.12 * n++), s)); UI.loading(null); await Dlg.saveFile(o.name, o.blob);
+  } catch (e) { console.error(e); UI.loading(null); if ((await Dlg.ask("Export failed", "The PDF could not be written. Your character is still saved here.\n\n" + e.message, ["OK", "Report it", "Close"].slice(0, 2))).b === 1) Rep.ask("bug", "Export failed: " + e.message); }
 }
 async function download(name, blob) {
   const api = window.claude && window.claude.use ? await Promise.race([window.claude.use("downloads"), new Promise((r) => setTimeout(() => r(null), 8000))]).catch(() => null) : undefined;
@@ -145,6 +148,7 @@ async function download(name, blob) {
   if (api === null) throw { code: "unavailable", message: "Saving files is not available in this view." };
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
 }
+const oops = (e) => { console.error(e); toast("That did not work: " + e.message, "Report it", () => Rep.ask("bug", "That did not work: " + e.message)); };
 let toastT = 0;
 // act: one label with fn, or a list of [label, function]
-function toast(msg, act, fn) { const t = $("#toast"), l = Array.isArray(act) ? act : act ? [[act, fn]] : []; t.innerHTML = "<span>" + esc(msg) + "</span>" + l.map((a, i) => '<button type="button" data-i="' + i + '">' + esc(a[0]) + "</button>").join(""); t.hidden = false; $$("button", t).forEach((b) => { b.onclick = () => { t.hidden = true; l[b.dataset.i][1](); }; }); clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, l.length ? 9000 : 4500); }
+function toast(msg, act, fn) { Log.add("message", msg); const t = $("#toast"), l = Array.isArray(act) ? act : act ? [[act, fn]] : []; t.innerHTML = "<span>" + esc(msg) + "</span>" + l.map((a, i) => '<button type="button" data-i="' + i + '">' + esc(a[0]) + "</button>").join(""); t.hidden = false; $$("button", t).forEach((b) => { b.onclick = () => { t.hidden = true; l[b.dataset.i][1](); }; }); clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, l.length ? 9000 : 4500); }

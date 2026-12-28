@@ -2,7 +2,7 @@
 # Builds the installable version into docs/, which GitHub Pages serves. Run "npm ci" once first.
 set -e; cd "$(dirname "$0")"; rm -rf docs; mkdir -p docs/{js,vendor,fonts,icons}
 npx esbuild src/engine-worker.js --bundle --format=iife --platform=browser --minify --log-level=error --outfile=docs/vendor/engine.js
-cp vendor/*.js docs/vendor/; cp src/{pdfio,core,dialogs,spells,table,play,effects,spellbook,cloud,notes,sheet,main,phone,install,hp,features,acro,rules,pwa}.js docs/js/
+cp vendor/*.js docs/vendor/; cp src/{log,report,pdfio,core,dialogs,spells,table,play,effects,spellbook,cloud,notes,sheet,main,phone,install,hp,features,acro,rules,pwa}.js docs/js/
 for x in grenze:600 grenze:700 alegreya-sans:400 alegreya-sans:700; do cp node_modules/@fontsource/${x%:*}/files/${x%:*}-latin-${x#*:}-normal.woff2 docs/fonts/${x%:*}-${x#*:}.woff2; done
 cat src/app.css src/phone.css src/pwa.css > docs/app.css; cp src/icon-256.png src/manifest.webmanifest docs/; cp src/icons/*.png docs/icons/; cp THIRD-PARTY.txt docs/; touch docs/.nojekyll
 python3 - <<'P'
@@ -17,7 +17,7 @@ h=once(h,'<link rel="icon"','''<meta http-equiv="Content-Security-Policy" conten
 <meta property="og:title" content="Character Sheet"><meta property="og:description" content="Open your MPMB character sheet PDF and play from it. Installs on phones and computers, and works offline.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Char Sheet"><meta name="mobile-web-app-capable" content="yes">
 <link rel="icon"''')
-h=once(h,'<script src="js/features.js"></script>','<script src="js/features.js"></script>\n<script src="js/pwa.js"></script>')
+h=once(h,'<script src="js/report.js"></script>','<script src="js/report.js"></script>\n<script src="js/pwa.js"></script>')
 wr('index.html',h); C=json.loads(rd('src/changes.json'))
 files=lambda:sorted(os.path.relpath(os.path.join(r,f),D).replace(os.sep,'/') for r,_,l in os.walk(D) for f in l if not f.startswith('.'))
 sha=lambda f:hashlib.sha256(open(D+f,'rb').read())

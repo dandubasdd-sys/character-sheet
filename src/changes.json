@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.3",
+    "date": "29 December 2026",
+    "t": "Report a problem or suggest something, from Settings, More or the start page. It makes a file or a message that you pass on; the app sends nothing by itself."
+  },
+  {
     "v": "1.2",
     "date": "29 December 2026",
     "t": "Your own effects can now change one skill, one kind of save, concentration saves alone, initiative or one kind of attack, and can be edited. Bladesong is built in, and concentration saves have their own line, which includes War Caster. On phones, abilities now come first on the Abilities page."

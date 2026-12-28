@@ -5,7 +5,7 @@ const TXT = "textarea,input:not([type=checkbox]):not([type=radio]):not([type=fil
 const Dlg = {
   stack: [], live: null,
   open(html, cls, onEsc) {
-    const d = document.createElement("dialog"); d.className = "dlg " + (cls || ""); d.innerHTML = html; document.body.append(d);
+    const d = document.createElement("dialog"); d.className = "dlg " + (cls || ""); d.innerHTML = html; document.body.append(d); const h = $("h2", d); if (h && !$(".rep", d)) Log.add("dialog", h.textContent);
     d.addEventListener("cancel", (e) => { e.preventDefault(); onEsc && onEsc(); });
     // the Back button of a phone can close a dialog without asking first; bring it back and treat it as Cancel, so nothing is left waiting
     d.addEventListener("close", () => { if (!d.isConnected) return; try { if (!d.open) d.showModal(); } catch (e) {} onEsc && onEsc(); }); d.tabIndex = -1; try { d.showModal(); } catch (e) { d.setAttribute("open", ""); }

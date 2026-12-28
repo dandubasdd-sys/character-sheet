@@ -1,6 +1,6 @@
 /* main.js: page shell, navigation and events. */
 "use strict";
-const BUILD_ID = "Build: 1.2-f6d9cb4f0b";
+const BUILD_ID = "Build: 1.3-981376c0ca";
 const UI = {
   t: 0,
   loading(p, s) { const l = $("#load"); if (p === null) { l.hidden = true; return; } l.hidden = false; $("#lbar").style.width = Math.round(p * 100) + "%"; $("#ltxt").textContent = s || ""; },
@@ -35,11 +35,11 @@ async function openFail(title, e, what) {
   const m = String(e && e.message || e), at = $("#load").innerText.split("\n")[0], wasm = /WebAssembly|wasm/i.test(m), mem = /memory|allocation|Maximum call stack/i.test(m);
   const say = wasm || /preview does not let/.test(m) ? "This window blocks the code that runs the sheet's rules, so no character sheet can be opened in it. Open the app in a normal browser tab instead, such as Chrome, Safari or Firefox." : mem ? "This device ran out of memory while opening the sheet. Close other tabs and try again, or use a computer." : m;
   const info = [title, "File: " + what, "Step: " + at, "Error: " + m, "Browser: " + navigator.userAgent, "Engine: " + (Eng.noWorker ? "in page" : "worker"), BUILD_ID].join("\n");
-  const r = await Dlg.ask(title, '<p class="msg">' + esc(say) + '</p><details><summary>Details</summary><pre class="log">' + esc(info) + "</pre></details>", ["OK", "Copy details"], { html: 1 });
-  if (r.b === 1) { let ok = false; try { await navigator.clipboard.writeText(info); ok = true; } catch (x) { const t = document.createElement("textarea"); t.value = info; document.body.append(t); t.select(); try { ok = document.execCommand("copy"); } catch (y) {} t.remove(); } toast(ok ? "Details copied" : "Copying is blocked here. Open Details and select the text."); }
+  const r = await Dlg.ask(title, '<p class="msg">' + esc(say) + '</p><details><summary>Details</summary><pre class="log">' + esc(info) + "</pre></details>", ["OK", "Report it"], { html: 1 });
+  if (r.b === 1) Rep.ask("bug", info);
 }
 async function importFile(f) {
-  if (!f) return; let b; Cloud.hold++; try { UI.loading(0.01, "Opening " + f.name); b = new Uint8Array(await f.arrayBuffer()); if (String.fromCharCode(...b.subarray(0, 4)) !== "%PDF") throw new Error("That file is not a PDF."); if (S.id && S.ready) await Save.now();
+  if (!f) return; if (/\.txt$/i.test(f.name)) return Rep.open(await f.text()); let b; Cloud.hold++; try { UI.loading(0.01, "Opening " + f.name); b = new Uint8Array(await f.arrayBuffer()); if (String.fromCharCode(...b.subarray(0, 4)) !== "%PDF") throw new Error("That file is not a PDF."); if (S.id && S.ready) await Save.now();
     // the same PDF again: offer the character that already grew out of it
     const h = crypto.subtle ? await Zip.sha(b).catch(() => "") : "", loc = await Store.all().catch(() => []), old = h && (loc.find((c) => c.c && c.c.base && c.c.base.sha === h && !Cloud.gone(c)) || Object.keys(Cloud.metas).map((k) => Object.assign({ id: k }, Cloud.metas[k])).find((m) => !m.del && m.base && m.base.sha === h)); let nid = "";
     if (old) { UI.loading(null); const r = await Dlg.ask("You already have this character", plain(old.name || "This character") + " was opened from the same PDF" + (old.t ? " and last changed " + when(old.t) : "") + ".", ["Open that one, with your changes", "Start again from the PDF", "Cancel"], { cls: "narrow stackb" }); if (r.b === 2) { if (!S.ready) $("#start").hidden = false; return; } if (r.b === 0) { await Store.put("bases", old.id, b).catch(() => {}); return openId(old.id); } }
@@ -67,7 +67,7 @@ const ACT = {
   lvl: async () => { const cl = plain(val("Class and Levels")), parts = cl.split(/,\s*(?![^(]*\))/).filter(Boolean); if (!parts.length) return exec("Chose classes", "SelectClass();"); const r = await Dlg.ask("Level up", "Which class gains a level?", parts.map((p) => p.replace(/\s*(\d+)\s*$/, (m, n) => " " + n + " to " + (Number(n) + 1))).concat("Add a new class", "Cancel"), { cls: "narrow stackb" }); if (r.b > parts.length) return; if (r.b === parts.length) return exec("Chose classes", "SelectClass();"); parts[r.b] = /\d+\s*$/.test(parts[r.b]) ? parts[r.b].replace(/(\d+)\s*$/, (m, n) => Number(n) + 1) : parts[r.b] + " 2"; await setF("Class and Levels", parts.join(", ")); toast("Now level " + val("Character Level") + ". Check hit points, spells and new choices.", [["Hit points", () => hpDlg()]].concat(spellPages().length ? [["Spells", () => UI.go("spells")]] : [])); }
 };
 Object.assign(ACT, NACT);
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b && !b.disabled && S.ready && !(b.tagName === "INPUT" && b.type !== "checkbox")) { const f = ACT[b.dataset.a]; if (f) Promise.resolve(f(b.dataset, e)).catch((x) => { console.error(x); toast("That did not work: " + x.message); }); return; }
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b && !b.disabled && S.ready && !(b.tagName === "INPUT" && b.type !== "checkbox")) { const f = ACT[b.dataset.a]; if (f) Promise.resolve(f(b.dataset, e)).catch(oops); return; }
   const w = e.target.closest("[data-w]"); if (w && S.ready) Sheet_click(w, e); });
 // boxes you use while playing stay live on the PDF pages; the rest wait for Edit
 const PLAYF = /^(HP (Current|Temp)|Death Save|Inspiration|Ammo|HD\d Used|Limited Feature Used|SpellSlots\.Checkboxes|(Platinum|Gold|Electrum|Silver|Copper) Pieces|Adventuring Gear|Extra\.Gear|Extra\.Other Holdings|Extra\.Notes|Notes\.|Cnote|Heal$|SR$|LR$|Dawn$|Total Experience|Add Experience|P\d+\.(AScomp\.Comp\.(Use\.(HP|HD\.Used|DeathSave)|Heal|eqp)|WSfront\.Wildshape\.\d\.HP (Current|Temp)|ASnotes|ALlog|SS\w+\.(spells\.checkbox|SpellSlots\.Checkboxes)))/;
@@ -75,7 +75,7 @@ function Sheet_click(w, e) { const f = S.f[w.dataset.w]; if (!f) return; if (!S.
 const click2 = (n, e) => Eng.run(n, "click", n, { shift: e.shiftKey, modifier: e.ctrlKey || e.metaKey });
 document.addEventListener("keydown", (e) => { const w = e.target.closest && e.target.closest("[data-w]"); if (w && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); Sheet_click(w, e); } });
 document.addEventListener("change", (e) => {
-  const el = e.target; if (el.dataset && el.dataset.rule) { const v = el.type === "checkbox" ? el.checked : el.value; return setRule(el.dataset.rule, v).catch((x) => { console.error(x); toast("That did not work: " + x.message); }); } if (el.dataset && el.dataset.val !== undefined) { const v = nf(el.value), k = vkey(el.dataset.val), V = S.x.vals || (S.x.vals = {}); if (v > 0) V[k] = v; else delete V[k]; el.defaultValue = el.value; return extras("Item value"); } if (el.id === "pgsel") return ACT.page({ i: el.value }); if (el.id === "splv") { SF.lv = el.value; return UI.draw(); } if (el.id === "spwho") { SF.who = el.value; return UI.draw(); }
+  const el = e.target; if (el.dataset && el.dataset.rule) { const v = el.type === "checkbox" ? el.checked : el.value; return setRule(el.dataset.rule, v).catch(oops); } if (el.dataset && el.dataset.val !== undefined) { const v = nf(el.value), k = vkey(el.dataset.val), V = S.x.vals || (S.x.vals = {}); if (v > 0) V[k] = v; else delete V[k]; el.defaultValue = el.value; return extras("Item value"); } if (el.id === "pgsel") return ACT.page({ i: el.value }); if (el.id === "splv") { SF.lv = el.value; return UI.draw(); } if (el.id === "spwho") { SF.who = el.value; return UI.draw(); }
   if (el.dataset && el.dataset.f !== undefined && S.ready) { const n = el.dataset.f, f = S.f[n]; if (!f) return; const v = el.value.replace(/\n/g, "\r"); el.defaultValue = el.value; setF(n, v, { pick: f.ty === "combobox" }).then((r) => { if (r && r.log.includes("rejected")) { toast("The sheet does not accept that here."); if (el.isConnected) { el.value = plain(txt(n)); el.defaultValue = el.value; } } const l = plain(txt(n)); if (document.activeElement !== el && el.isConnected && el.tagName !== "SELECT" && f.ty !== "combobox") el.value = l.replace(/\r\n?/g, "\n"); }); }
 });
 document.addEventListener("input", (e) => { if (e.target.id === "spq") { SF.q = e.target.value; UI.later(); } });

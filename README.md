@@ -19,6 +19,16 @@ Export the PDF now and then as a backup, and to move a character to another devi
 
 The app looks for a new version when it opens and while it is in use. It downloads the changes in the background, checks every file, then shows **Update ready**. Choosing **Later** is safe: the update is used the next time the app is fully closed and opened. Characters are kept.
 
+## Problem reports and suggestions
+
+**Report a problem** and **Suggest something** are on the start page, in Settings and, on phones, under More. The app sends nothing by itself. It makes a text file, or a message to copy, and the player passes it on.
+
+- The top of a report is for reading: what went wrong, the device, the version, errors and the last steps.
+- The block at the end holds what is on the sheet and the app's own record, zipped. Session notes are left out.
+- To look at a report, choose **Open a report someone sent you** in the same form, or drop the file on the app. **Open their character** puts their changes on top of the PDF they started from, as a separate copy. If you do not have that PDF, ask for a report with the PDF attached.
+
+The record of recent steps (`src/log.js`) stays on the player's device until they make a report. It holds button names, field names and error messages, not what was typed.
+
 ## Setting up GitHub Pages (once)
 
 1. Put these files in a public repository named `character-sheet`, on the `main` branch.
