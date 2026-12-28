@@ -2,7 +2,7 @@
 # Builds the installable version into docs/, which GitHub Pages serves. Run "npm ci" once first.
 set -e; cd "$(dirname "$0")"; rm -rf docs; mkdir -p docs/{js,vendor,fonts,icons}
 npx esbuild src/engine-worker.js --bundle --format=iife --platform=browser --minify --log-level=error --outfile=docs/vendor/engine.js
-cp vendor/*.js docs/vendor/; cp src/{pdfio,core,dialogs,spells,table,play,spellbook,cloud,notes,sheet,main,phone,install,hp,features,acro,rules,pwa}.js docs/js/
+cp vendor/*.js docs/vendor/; cp src/{pdfio,core,dialogs,spells,table,play,effects,spellbook,cloud,notes,sheet,main,phone,install,hp,features,acro,rules,pwa}.js docs/js/
 for x in grenze:600 grenze:700 alegreya-sans:400 alegreya-sans:700; do cp node_modules/@fontsource/${x%:*}/files/${x%:*}-latin-${x#*:}-normal.woff2 docs/fonts/${x%:*}-${x#*:}.woff2; done
 cat src/app.css src/phone.css src/pwa.css > docs/app.css; cp src/icon-256.png src/manifest.webmanifest docs/; cp src/icons/*.png docs/icons/; cp THIRD-PARTY.txt docs/; touch docs/.nojekyll
 python3 - <<'P'

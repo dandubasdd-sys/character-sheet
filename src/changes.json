@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.2",
+    "date": "29 December 2026",
+    "t": "Your own effects can now change one skill, one kind of save, concentration saves alone, initiative or one kind of attack, and can be edited. Bladesong is built in, and concentration saves have their own line, which includes War Caster. On phones, abilities now come first on the Abilities page."
+  },
+  {
     "v": "1.1",
     "date": "28 December 2026",
     "t": "Session notes are steadier: the box is no longer redrawn while you type, and words typed just before closing the app are kept."

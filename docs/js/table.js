@@ -25,9 +25,11 @@ async function setRule(k, v) { const r = RULES[k]; if (r.sheet) { await r.set(v)
 
 // ---------- effects ----------
 // ac, atk, dmg, save, chk: a number or dice added. acb: base armor class without armor. acm: lowest armor class. spd: feet. spx: speed multiplier. hp: maximum hit points.
-// adv and dis list what they apply to: atk, atk:melee, save, save:Dex, chk, chk:Str, init
+// adv and dis list what they apply to: atk, atk:melee, atk:spell, save, save:Dex, save:conc (to keep concentration), death, chk, chk:Str, sk:Acr, init
+// on: a bonus for one of those alone, such as {"save:conc": "5"}. A bonus can be a number, dice, or an ability ("Int"; "Int!" is at least +1) or "Prof", worked out from the sheet when it is used
 const FX = [
   { n: "Aid", hp: 5, dur: "8 hours", up: 1 }, { n: "Bane", atk: "-1d4", save: "-1d4", dur: "1 minute", foe: 1 }, { n: "Barkskin", y14: { acm: 16, conc: 1 }, y24: { acm: 17 }, dur: "1 hour" }, { n: "Bless", atk: "1d4", save: "1d4", conc: 1, dur: "1 minute" },
+  { n: "Bladesong", ac: "Int!", spd: 10, adv: ["sk:Acr"], on: { "save:conc": "Int!" }, dur: "1 minute", note: "Ends if you are incapacitated, wear medium or heavy armor or a shield, or attack with two hands." },
   { n: "Crusader's Mantle", dmg: "1d4", dt: "radiant", conc: 1, dur: "1 minute" }, { n: "Divine Favor", dmg: "1d4", dt: "radiant", y14: { conc: 1 }, dur: "1 minute" }, { n: "Dodge", adv: ["save:Dex"], dur: "until your next turn", note: "Attacks against you have disadvantage if you can see the attacker." },
   { n: "Enhance Ability", pick: ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"], conc: 1, dur: "1 hour" }, { n: "Enlarge", adv: ["chk:Str", "save:Str"], dmg: "1d4", conc: 1, dur: "1 minute" }, { n: "Reduce", dis: ["chk:Str", "save:Str"], dmg: "-1d4", conc: 1, dur: "1 minute", foe: 1 },
   { n: "Flanking", adv: ["atk:melee"], dur: "while flanking", note: "Optional rule." }, { n: "Foresight", adv: ["atk", "save", "chk"], dur: "8 hours", note: "Attacks against you have disadvantage." }, { n: "Guidance", chk: "1d4", conc: 1, dur: "1 minute", y14: { note: "One ability check, then it ends." }, y24: { note: "For the one skill chosen when it was cast." } },
@@ -39,11 +41,18 @@ const FX = [
 ];
 const fxDef = (n) => { const f = FX.find((x) => x.n.toLowerCase() === String(n).toLowerCase().replace(/\s*[(/].*$/, "").trim()); if (!f) return null; const o = Object.assign({}, f, f["y" + (ed() % 100)]); delete o.y14; delete o.y24; return o; };
 const sgn = (n) => (Number(n) < 0 ? "−" + Math.abs(n) : "+" + n), dstr = (d) => (/^-/.test(String(d)) ? "−" + String(d).slice(1) : "+" + d);
-const WHERE = { atk: "attacks", "atk:melee": "melee attacks", "atk:ranged": "ranged attacks", "atk:str": "Strength attacks", save: "saving throws", chk: "ability checks", init: "initiative" };
-const where = (t) => WHERE[t] || t.replace(/^save:(...)$/, (m, a) => fullAb(a) + " saves").replace(/^chk:(...)$/, (m, a) => fullAb(a) + " checks"), fullAb = (a) => (AB.find((x) => x[0] === a) || [a, a])[1];
+const WHERE = { atk: "attacks", "atk:melee": "melee attacks", "atk:ranged": "ranged attacks", "atk:weapon": "weapon attacks", "atk:spell": "spell attacks", "atk:str": "Strength attacks", save: "saving throws", "save:conc": "concentration saves", death: "death saves", chk: "ability checks", init: "initiative" };
+// the value of a bonus right now: "Int!+1d4" with Intelligence 20 is "1d4+5"
+function fv(v) {
+  let n = 0; const d = [], s = String(v === undefined || v === null ? "" : v).replace(/[−–]/g, "-").replace(/\s+/g, ""), re = /([+-]?)(?:(\d*d\d+)|(\d+)|(Str|Dex|Con|Int|Wis|Cha|Prof)(!?))/g; let m;
+  while ((m = re.exec(s))) { const g = m[1] === "-" ? -1 : 1; if (m[2]) d.push((g < 0 ? "-" : d.length ? "+" : "") + m[2]); else if (m[3]) n += g * Number(m[3]); else { const x = m[4] === "Prof" ? K.prof : num(m[4] + " Mod"); n += g * (m[5] ? Math.max(1, x) : x); } }
+  return d.join("") + (n || !d.length ? (d.length && n > 0 ? "+" : "") + n : "");
+}
+const fn = (v) => { const n = Number(fv(v)); return isNaN(n) ? 0 : n; };
+const where = (t) => WHERE[t] || t.replace(/^save:(...)$/, (m, a) => fullAb(a) + " saves").replace(/^chk:(...)$/, (m, a) => fullAb(a) + " checks").replace(/^sk:(.*)$/, (m, s) => (s === "Too" ? (toolSkill() || [0, "tool checks"])[1] : (SK.find((x) => x[0] === s) || [s, s])[1])), fullAb = (a) => (AB.find((x) => x[0] === a) || [a, a])[1];
 function fxText(f) {
-  const o = []; if (f.acb) o.push("AC " + f.acb + " + Dexterity without armor"); if (f.acm) o.push("AC at least " + f.acm); if (f.ac) o.push(sgn(f.ac) + " AC"); if (f.atk) o.push(dstr(f.atk) + " to attack rolls"); if (f.dmg) o.push(dstr(f.dmg) + (f.dt ? " " + f.dt : "") + " damage"); if (f.save) o.push(dstr(f.save) + " to saves"); for (const a in f.sv || {}) o.push(sgn(f.sv[a]) + " to " + fullAb(a) + " saves");
-  if (f.chk) o.push(dstr(f.chk) + " to ability checks"); for (const s in f.sk || {}) o.push(sgn(f.sk[s]) + " to " + (SK.find((x) => x[0] === s) || [s, s])[1]); if (f.spd) o.push(sgn(f.spd) + " ft speed"); if (f.spx) o.push(f.spx > 1 ? "double speed" : "half speed"); if (f.hp) o.push(sgn(f.hp) + " maximum hit points"); if (f.rage) o.push(sgn(rageDmg()) + " damage with Strength attacks");
+  const o = []; if (f.acb) o.push("AC " + f.acb + " + Dexterity without armor"); if (f.acm) o.push("AC at least " + f.acm); if (f.ac) o.push(sgn(fn(f.ac)) + " AC"); if (f.atk) o.push(dstr(fv(f.atk)) + " to attack rolls"); if (f.dmg) o.push(dstr(fv(f.dmg)) + (f.dt ? " " + f.dt : "") + " damage"); if (f.save) o.push(dstr(fv(f.save)) + " to saves"); for (const a in f.sv || {}) o.push(sgn(f.sv[a]) + " to " + fullAb(a) + " saves");
+  if (f.chk) o.push(dstr(fv(f.chk)) + " to ability checks"); for (const t in f.on || {}) o.push(dstr(fv(f.on[t])) + " to " + where(t)); for (const s in f.sk || {}) o.push(sgn(f.sk[s]) + " to " + (SK.find((x) => x[0] === s) || [s, s])[1]); if (f.spd) o.push(sgn(fn(f.spd)) + " ft speed"); if (f.spx) o.push(f.spx > 1 ? "double speed" : "half speed"); if (f.hp) o.push(sgn(fn(f.hp)) + " maximum hit points"); if (f.rage) o.push(sgn(rageDmg()) + " damage with Strength attacks");
   if (f.adv && f.adv.length) o.push("advantage on " + f.adv.map(where).join(", ")); if (f.dis && f.dis.length) o.push("disadvantage on " + f.dis.map(where).join(", ")); if (f.res && f.res.length) o.push("resistance to " + f.res.map((r) => (r === "all" ? "all damage" : r)).join(", ")); if (f.pick) o.push("advantage on one ability's checks"); if (f.pickr) o.push("resistance to one energy type"); const s = o.join("; "); return s ? s[0].toUpperCase() + s.slice(1) : "";
 }
 const rageDmg = () => { const l = K.cls.barbarian || 0; return l >= 16 ? 4 : l >= 9 ? 3 : 2; };
@@ -52,9 +61,9 @@ async function fxAdd(f, mine) {
   f = Object.assign({}, f); if (f.pick) { const r = await Dlg.ask(f.n, "Which ability?", f.pick.concat("Cancel"), { cls: "narrow stackb" }); if (r.b >= f.pick.length) return false; f.adv = ["chk:" + f.pick[r.b].slice(0, 3)]; f.lab = f.pick[r.b]; delete f.pick; }
   if (f.pickr) { const r = await Dlg.ask(f.n, "Which damage type?", f.pickr.map((x) => x[0].toUpperCase() + x.slice(1)).concat("Cancel"), { cls: "narrow stackb" }); if (r.b >= f.pickr.length) return false; f.res = [f.pickr[r.b]]; f.lab = f.pickr[r.b]; delete f.pickr; }
   f.mine = f.conc && mine ? 1 : 0; if (f.mine && S.x.conc && S.x.conc !== f.n) endConc(true); const l = fxOn(), i = l.findIndex((x) => x.n === f.n); if (i >= 0) l.splice(i, 1); const h0 = hpMax(); l.push(f); if (f.mine) S.x.conc = f.n;
-  extras(f.n); if (f.hp > 0 && hpMax() > h0) await setMany(f.n, [["HP Current", String((val("HP Current") === "" ? num("HP Max") : num("HP Current")) + hpMax() - h0)]]); return true;
+  extras(f.n); if (hpMax() > h0 && h0) await setMany(f.n, [["HP Current", String((val("HP Current") === "" ? num("HP Max") : num("HP Current")) + hpMax() - h0)]]); return true;
 }
-async function fxEnd(n) { const l = fxOn(), i = l.findIndex((x) => x.n === n); if (i < 0) return; const f = l[i]; l.splice(i, 1); if (f.mine && S.x.conc === n) S.x.conc = ""; extras(n + " ended"); if (f.hp > 0 && num("HP Current") > hpMax()) await setMany(n + " ended", [["HP Current", String(hpMax())]]); }
+async function fxEnd(n) { const l = fxOn(), i = l.findIndex((x) => x.n === n); if (i < 0) return; const f = l[i]; l.splice(i, 1); if (f.mine && S.x.conc === n) S.x.conc = ""; extras(n + " ended"); if (fn(f.hp) > 0 && num("HP Current") > hpMax()) await setMany(n + " ended", [["HP Current", String(hpMax())]]); }
 function endConc(quiet) { const c = S.x.conc; S.x.conc = ""; S.x.fx = fxOn().filter((f) => !f.mine); if (!quiet) extras("Ended concentration"); return c; }
 
 // ---------- conditions ----------
@@ -82,11 +91,16 @@ function encFx() {
 function active() { const o = []; if (rule("conds")) { S.x.cond.forEach((c) => o.push(condFx(c))); const e = exhFx(); if (e) o.push(e); const w = encFx(); if (w) o.push(w); } return o.concat(fxOn()); }
 
 // ---------- what applies to a roll ----------
-// kind: atk, save, chk, init, death. key: ability for saves, skill for checks. x: {ab, melee, ranged}
+// kind: atk, save, chk, init, death. key: ability for saves, skill for checks. x: {ab, melee, conc: a save to keep concentration, w: a row of the attack table, sp: which holds a spell}
+// the sheet writes War Caster and the like as a note beside the saves: "Adv. on Con (Concentration) saves"
+function concNote() {
+  if (!plain(txt("Saving Throw advantages / disadvantages")).split(/[;,\n]/).some((t) => /(^|[^a-z])adv[a-z.]*\s.*\bconc/i.test(t))) return "";
+  for (let i = 1; i <= 12; i++) if (/war caster/i.test(txt("Feat Name " + i))) return "War Caster"; return /eldritch mind/i.test(txt("Class Features")) ? "Eldritch Mind" : "Your sheet's save notes";
+}
 function mods(kind, key, x) {
-  x = x || {}; const m = { adv: [], dis: [], add: [], fail: "" }, ab = x.ab || (kind === "init" ? "Dex" : kind === "save" ? key : ""), tags = kind === "atk" ? ["atk", x.melee ? "atk:melee" : "atk:ranged", "atk:" + ab.toLowerCase()] : kind === "save" ? ["save", "save:" + key] : kind === "death" ? ["save"] : kind === "init" ? ["chk", "chk:Dex", "init"] : ["chk", "chk:" + ab];
-  const sheet = K.adv[kind === "save" ? key + " ST" : kind === "atk" ? "Att" : kind === "init" ? "Init" : key || "-"]; (sheet || []).forEach(([s, a]) => (a ? m.adv : m.dis).push(plain(s)));
-  active().forEach((f) => { if ((f.adv || []).some((t) => tags.includes(t))) m.adv.push(f.n); if ((f.dis || []).some((t) => tags.includes(t))) m.dis.push(f.n); if (kind === "save" && (f.fail || []).includes(key)) m.fail = f.n; const a = kind === "atk" ? f.atk : kind === "save" || kind === "death" ? f.save : f.chk; if (a) m.add.push([f.n, a]); if (kind === "save" && f.sv && f.sv[key]) m.add.push([f.n, f.sv[key]]); if (kind === "chk" && f.sk && f.sk[key]) m.add.push([f.n, f.sk[key]]); });
+  x = x || {}; const m = { adv: [], dis: [], add: [], fail: "" }, ab = x.ab || (kind === "init" ? "Dex" : kind === "save" ? key : ""), tags = kind === "atk" ? ["atk", x.melee ? "atk:melee" : "atk:ranged", x.w && !x.sp ? "atk:weapon" : "atk:spell", "atk:" + ab.toLowerCase()] : kind === "save" ? ["save", "save:" + key].concat(x.conc ? ["save:conc"] : []) : kind === "death" ? ["save", "death"] : kind === "init" ? ["chk", "chk:Dex", "init"] : ["chk", "chk:" + ab, "sk:" + key];
+  const sheet = K.adv[kind === "save" ? key + " ST" : kind === "atk" ? "Att" : kind === "init" ? "Init" : key || "-"]; (sheet || []).forEach(([s, a]) => (a ? m.adv : m.dis).push(plain(s))); if (x.conc && concNote()) m.adv.push(concNote());
+  active().forEach((f) => { if ((f.adv || []).some((t) => tags.includes(t))) m.adv.push(f.n); if ((f.dis || []).some((t) => tags.includes(t))) m.dis.push(f.n); if (kind === "save" && (f.fail || []).includes(key)) m.fail = f.n; const a = kind === "atk" ? f.atk : kind === "save" || kind === "death" ? f.save : f.chk; const put = (v) => { if (v && (v = fv(v)) !== "0") m.add.push([f.n, v]); }; put(a); if (kind === "save" && f.sv) put(f.sv[key]); if (kind === "chk" && f.sk) put(f.sk[key]); tags.forEach((t) => f.on && put(f.on[t])); });
   if (K.pd && K.work && x.w === undefined) { const e = kind === "save" ? K.work.sv[key] : kind === "chk" && key ? K.work.sk[key] : null, d = e ? e.d : x.pd || 0; if (d) m.add.push(["Proficiency", d + K.pd]); } else if (K.pd && x.pd) m.add.push(["Proficiency", x.pd + K.pd]);
   m.net = m.adv.length && m.dis.length ? 0 : m.adv.length ? 1 : m.dis.length ? -1 : 0; return m;
 }
@@ -96,14 +110,14 @@ function modTag(m) { const o = []; if (m.fail) return '<em class="mt dis" title=
 function acNow() {
   const raw = txt("AC"), made = !!K.made, base = nf(raw) + (made ? 12 : 0), p = K.work ? K.work.ac.slice() : [["Sheet", base, []]]; let v = base; if (raw === "") return { v: "–", p: [], ch: false };
   const f = fxOn(), mb = f.filter((x) => x.acb).sort((a, b) => b.acb - a.acb)[0]; if (mb && !K.worn) { const alt = mb.acb + num("Dex Mod") + (base - K.armAc - K.dexAc); if (alt > v) { p.push([mb.n, alt - v, []]); v = alt; } } else if (mb) p.push([mb.n + " (no effect while wearing armor)", 0, []]);
-  f.forEach((x) => { if (x.ac) { p.push([x.n, Number(x.ac), []]); v += Number(x.ac); } }); f.forEach((x) => { if (x.acm && x.acm > v) { p.push([x.n, x.acm - v, []]); v = x.acm; } });
+  f.forEach((x) => { const n = fn(x.ac); if (n) { p.push([x.n, n, []]); v += n; } }); f.forEach((x) => { if (x.acm && x.acm > v) { p.push([x.n, x.acm - v, []]); v = x.acm; } });
   return { v: made ? sgn(v - 12) : v, n: v, p, ch: v !== base, made };
 }
 function speedNow() {
-  const raw = plain(txt("Speed")), a = active(), why = []; let add = 0, mul = 1, max = 1e9; a.forEach((f) => { if (f.spd) { add += f.spd; why.push([f.n, f.spd + " ft"]); } if (f.spx !== undefined && f.spx !== null) { mul *= f.spx; why.push([f.n, f.spx === 0 ? "speed 0" : f.spx > 1 ? "doubled" : "halved"]); } if (f.spmax) { max = Math.min(max, f.spmax); why.push([f.n, f.spmax + " ft at most"]); } });
+  const raw = plain(txt("Speed")), a = active(), why = []; let add = 0, mul = 1, max = 1e9; a.forEach((f) => { if (f.spd) { const n = fn(f.spd); add += n; why.push([f.n, sgn(n) + " ft"]); } if (f.spx !== undefined && f.spx !== null) { mul *= f.spx; why.push([f.n, f.spx === 0 ? "speed 0" : f.spx > 1 ? "doubled" : "halved"]); } if (f.spmax) { max = Math.min(max, f.spmax); why.push([f.n, f.spmax + " ft at most"]); } });
   if (!raw || !why.length) return { v: raw || "–", why, ch: false }; const met = /\bm\b/.test(raw), u = met ? 0.3 : 1; return { v: raw.replace(/\d+(?:[.,]\d+)?(?=\s*(?:ft|m\b))/g, (n) => String(Math.max(0, Math.min(max * u, Math.floor((nf(n) + add * u) * mul * 10) / 10)))), why, ch: true };
 }
-function hpMax() { let m = num("HP Max"); fxOn().forEach((f) => { if (f.hp) m += Number(f.hp); }); if (rule("conds") && !n24() && S.x.exh > 3) m = Math.floor(m / 2); return m; }
+function hpMax() { let m = num("HP Max"); fxOn().forEach((f) => { m += fn(f.hp); }); if (rule("conds") && !n24() && S.x.exh > 3) m = Math.floor(m / 2); return m; }
 
 // ---------- damage ----------
 function defenses(type) { // {m: multiplier, why: [], ask: "text of a resistance with a condition"}
@@ -117,14 +131,17 @@ async function hurt(n, type) {
   const d = defenses(type), nm = type ? (DMG.find((t) => t[0] === type) || ["", ""])[1].toLowerCase() + " " : ""; let took = n, res = d.m === 0.5;
   if (d.ask) { const r = await Dlg.ask("Does your resistance apply?", "Your sheet lists: " + d.ask, ["Yes, take half", "No, take all", "Cancel"], { cls: "narrow stackb" }); if (r.b === 2) return; if (r.b === 0) { res = true; d.why.push("resistance"); } }
   if (d.m === 0) took = 0; else { if (res) took = Math.floor(took / 2); if (d.v) took *= 2; }
-  const t = num("HP Temp"), cur = val("HP Current") === "" ? hpMax() : num("HP Current"), a = Math.min(t, took), now = Math.max(0, cur - (took - a)), was = [["HP Temp", val("HP Temp")], ["HP Current", val("HP Current")]], x0 = JSON.stringify([S.x.conc, S.x.fx]);
-  if (took) await setMany("Took " + took + " " + nm + "damage", [["HP Temp", t - a || ""], ["HP Current", String(now)]]);
+  const t = num("HP Temp"), cur = val("HP Current") === "" ? hpMax() : num("HP Current"), a = Math.min(t, took), now = Math.max(0, cur - (took - a)), none = !hpMax() && val("HP Current") === "", was = [["HP Temp", val("HP Temp")], ["HP Current", val("HP Current")]], x0 = JSON.stringify([S.x.conc, S.x.fx]);
+  if (took) await setMany("Took " + took + " " + nm + "damage", [["HP Temp", t - a || ""]].concat(none ? [] : [["HP Current", String(now)]]));
   let msg = "Took " + took + " " + nm + "damage" + (took !== n ? " instead of " + n + " (" + [...new Set(d.why)].join(", ") + ")" : "") + ".", acts = [["Undo", async () => { const [c, f] = JSON.parse(x0); S.x.conc = c; S.x.fx = f || []; await setMany("Undid damage", was); }]];
-  if (now === 0 && took) { msg += " Down at 0 hit points."; if (S.x.conc) msg += " Concentration on " + endConc(true) + " ends."; extras("Down at 0"); }
-  else if (S.x.conc && took && rule("conc")) { const dc = Math.min(n24() ? 30 : 1e9, Math.max(10, Math.floor(took / 2))); msg += " Concentration on " + S.x.conc + ": Con save, DC " + dc + "."; acts.unshift(["Roll save", () => concSave(dc)]); }
+  if (none) { msg = "Took " + took + " " + nm + "damage, but the sheet has no hit points to take it from."; acts = [["Set maximum", () => ACT.hpmax()]]; }
+  if (now === 0 && took && !none) { msg += " Down at 0 hit points."; if (S.x.conc) msg += " Concentration on " + endConc(true) + " ends."; extras("Down at 0"); }
+  else if (S.x.conc && took && rule("conc")) { const dc = Math.min(n24() ? 30 : 1e9, Math.max(10, Math.floor(took / 2))); msg += " Concentration on " + S.x.conc + ": Con save" + concTxt() + ", DC " + dc + "."; acts.unshift(["Roll save", () => concSave(dc)]); }
   toast(msg, acts);
 }
-function concSave(dc) { const r = rollD20("save", "Con", txt("Con ST Mod"), "Concentration save"); if (!r) return; if (r.v >= dc) toast("Kept concentration on " + S.x.conc + " (" + r.v + " against DC " + dc + ")."); else { const c = endConc(); toast("Lost concentration on " + c + " (" + r.v + " against DC " + dc + ")."); } }
+// what the save to keep concentration adds, when that differs from an ordinary Constitution save
+function concTxt() { const m = mods("save", "Con", { conc: 1 }), o = mods("save", "Con"); if (m.fail || (m.add.length === o.add.length && m.net === o.net)) return ""; return " " + dstr(fv([num("Con ST Mod")].concat(m.add.map((x) => x[1])).map((v) => (/^-/.test(String(v)) ? v : "+" + v)).join(""))) + (m.net > 0 ? " with advantage" : m.net < 0 ? " with disadvantage" : ""); }
+function concSave(dc) { const r = rollD20("save", "Con", txt("Con ST Mod"), "Concentration save", { conc: 1 }); if (!r) return; if (!dc) return toast("Rolled " + r.v + " to keep " + S.x.conc + ". You need 10, or half the damage if that is higher.", "Lost it", () => toast("Lost concentration on " + endConc() + ".")); if (r.v >= dc) toast("Kept concentration on " + S.x.conc + " (" + r.v + " against DC " + dc + ")."); else { const c = endConc(); toast("Lost concentration on " + c + " (" + r.v + " against DC " + dc + ")."); } }
 async function heal(n) { const mx = hpMax(), cur = val("HP Current") === "" ? mx : num("HP Current"), was = [["HP Current", val("HP Current")]], ds = cur === 0 ? [1, 2, 3].flatMap((i) => [["Death Save Success" + i, false], ["Death Save Fail" + i, false]]) : [], to = Math.min(mx || 9999, cur + n); await setMany("Healed " + n, [["HP Current", String(to)]].concat(ds)); toast("Healed " + (to - cur) + ".", "Undo", () => setMany("Undid healing", was)); }
 
 // ---------- dice ----------
@@ -157,7 +174,7 @@ async function useAmmo(i) {
 async function recoverAmmo(k) { const n = (S.x.spent || {})[k] || 0, a = ammoFor(k), b = Math.floor(n / 2); if (a && b) await setF(a.f, String(a.n + b)); delete S.x.spent[k]; extras("Recovered ammunition"); toast(b ? "Recovered " + b + " of " + n + " used." : "Nothing recovered: only 1 was used."); }
 async function attack(i, how) {
   const p = "Attack." + i + ".", nm = plain(txt(p + "Weapon") || txt(p + "Weapon Selection")), w = (K.work && K.work.atk[i - 1]) || {}; if (how !== "melee" && !(await useAmmo(i))) return;
-  const r = rollD20("atk", "", txt(p + "To Hit"), nm + (how === "thrown" ? " thrown" : " attack"), { ab: w.a || "", melee: how === "melee", w: 1, pd: w.d }); if (r && r.hi) toast("Natural 20. Roll critical damage.", [["Roll critical", () => attackDmg(i, true, how)]]);
+  const r = rollD20("atk", "", txt(p + "To Hit"), nm + (how === "thrown" ? " thrown" : " attack"), { ab: w.a || "", melee: how === "melee", w: 1, sp: (K.weap[i - 1] || {}).sp, pd: w.d }); if (r && r.hi) toast("Natural 20. Roll critical damage.", [["Roll critical", () => attackDmg(i, true, how)]]);
 }
 function attackDmg(i, crit, how) { const p = "Attack." + i + ".", nm = plain(txt(p + "Weapon") || txt(p + "Weapon Selection")), w = K.weap[i - 1] || {}, ab = K.work && K.work.atk[i - 1] ? K.work.atk[i - 1].a : ""; return Dice.roll(txt(p + "Damage"), nm + (crit ? " critical" : " damage"), { dmg: 1, crit, add: dmgAdds(w, ab) }); }
-const dmgAdds = (w, ab) => { const o = []; fxOn().forEach((f) => { if (f.dmg && (!w.sp || f.any)) o.push([f.n, f.dmg]); if (f.rage && ab === "Str" && !w.sp) o.push([f.n, rageDmg()]); }); return o; };
+const dmgAdds = (w, ab) => { const o = []; fxOn().forEach((f) => { if (f.dmg && (!w.sp || f.any)) o.push([f.n, fv(f.dmg)]); if (f.rage && ab === "Str" && !w.sp) o.push([f.n, rageDmg()]); }); return o; };
