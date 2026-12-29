@@ -1,0 +1,97 @@
+/* live.js: only in the party version, and used by both sides of a live game: the player's page and the DM's (dm.html). It loads before everything but log.js and needs nothing else.
+   Where the relay is, whether the live part is switched on, what this device keeps for it, the connection, and the lists of what may be sent. The relay's own messages are described at the top of relay/relay.js. */
+"use strict";
+const Live = {
+  V: 1, // the version of the messages
+  dm: document.documentElement.dataset.side === "dm", // which page this is
+  test: false, relay: "",
+  // The party's address has its own relay. The test address, and the simulator on a computer, have theirs at the same address. Anywhere else there is none
+  place(l) {
+    const own = l.origin.replace(/^http/, "ws"), here = /^(localhost|127\.0\.0\.1)$/.test(l.hostname);
+    if (l.hostname === "dandubasdd-sys.github.io") this.relay = "wss://union-relay.character-union.workers.dev"; else if (l.hostname === "union-test.character-union.workers.dev" || (here && /^\/[^/]*$/.test(l.pathname))) { this.relay = own; this.test = true; }
+  },
+  get(k, d) { try { const v = localStorage.getItem("st-" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("st-" + k, JSON.stringify(v)); } catch (e) {} },
+  // Hidden until release 1, except at the test address. Five taps on the version line in Settings show it, five more hide it
+  on() { return this.test || this.get("live", false) === true; },
+  taps: [], tap() { const t = Date.now(); this.taps = this.taps.filter((x) => t - x < 4000).concat(t); if (this.test || this.taps.length < 5) return false; this.taps = []; this.set("live", !this.on()); if (!this.on()) this.set("side", "p"); return true; },
+  // one app, which opens on the side used last
+  go(side) { this.set("side", side); location.href = side === "dm" ? "dm.html" : "./"; },
+
+  // ---------- keys and names ----------
+  hex: (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""), key() { return this.hex(crypto.getRandomValues(new Uint8Array(16))); },
+  room() { return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  async sha(s) { return this.hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))); },
+  code(s) { s = String(s).toUpperCase().replace(/[^A-Z0-9]/g, ""); return /^[A-HJ-NP-Z2-9]{6}$/.test(s) ? s : ""; },
+  device() { const u = navigator.userAgent, d = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /Android/.test(u) ? (/Mobile/.test(u) ? "Android phone" : "Android tablet") : /CrOS/.test(u) ? "Chromebook" : /Windows/.test(u) ? "Windows computer" : /Macintosh/.test(u) ? "Mac" : "Computer", b = /Edg/.test(u) ? "Edge" : /OPR|Opera/.test(u) ? "Opera" : /Firefox|FxiOS/.test(u) ? "Firefox" : /SamsungBrowser/.test(u) ? "Samsung Internet" : /Chrome|CriOS/.test(u) ? "Chrome" : /Safari/.test(u) ? "Safari" : ""; return d + (b ? ", " + b : ""); },
+
+  // ---------- what may be sent ----------
+  // Built from a list of allowed fields, both before it is sent and when it arrives. Anything not listed is dropped, and anything too long is cut, so neither side can be handed something it doesn't expect
+  text: (max) => (v) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim().slice(0, max) : undefined), whole: (lo, hi) => (v) => (Number.isInteger(v) && v >= lo && v <= hi ? v : undefined), yes: (v) => (typeof v === "boolean" ? v : undefined),
+  list: (f, max) => (v) => (Array.isArray(v) ? v.slice(0, max).map(f).filter((x) => x !== undefined) : undefined), row: (...f) => (v) => { if (!Array.isArray(v)) return undefined; const r = f.map((g, i) => g(v[i])); return r.includes(undefined) ? undefined : r; },
+  part: (shape) => (v) => { if (!v || typeof v !== "object" || Array.isArray(v)) return undefined; const o = {}; for (const k in shape) { const x = Object.prototype.hasOwnProperty.call(v, k) ? shape[k](v[k]) : undefined; if (x !== undefined) o[k] = x; } return o; }
+};
+{ const { text: T, whole: N, yes: Y, list: L, row: R, part: P } = Live, H = N(-999, 9999), M = T(12), all = (keys, f) => P(Object.fromEntries(keys.map((k) => [k, f])));
+  // a player's live numbers. Never notes, inventory, gold or the sheet itself
+  Live.CARD = P({ name: T(60), cls: T(120), lv: N(0, 99), hp: P({ c: H, m: H, t: H }), ac: M, spd: T(60), cond: L(T(24), 20), exh: N(0, 6), conc: T(60), fx: L(T(60), 24), pp: M, dc: L(M, 2), slots: L(R(N(1, 9), N(0, 99), N(0, 99)), 9), lim: L(R(T(80), N(0, 999), N(0, 999), T(30)), 16), hd: L(R(M, N(0, 99), N(0, 99)), 3), ds: R(N(0, 3), N(0, 3)), insp: Y, init: M, initm: T(80), pb: M, res: L(T(80), 32), sv: all(["Str", "Dex", "Con", "Int", "Wis", "Cha", "HoS"], M), sk: all(["Acr", "Ani", "Arc", "Ath", "Dec", "His", "Ins", "Inti", "Inv", "Med", "Nat", "Perc", "Perf", "Pers", "Rel", "Sle", "Ste", "Sur"], M), miss: L((v) => (["hp", "ac", "init", "cls", "lv"].includes(v) ? v : undefined), 5) });
+  // what the players' devices hear about the game: the campaign's name, and whether a session is on. Nothing else, whatever the DM side knows
+  Live.VIEW = P({ name: T(60), on: Y });
+  Live.card = (v) => { const c = Live.CARD(v); return c && c.hp ? c : null; }; Live.view = (v) => { const w = Live.VIEW(v); return w && w.on !== undefined ? w : null; }; }
+
+// ---------- what this device keeps for live games ----------
+// Its own database, so an older version of the app can still open the characters. Every store is made at the start: raising the version number would lock older versions out.
+//   campaigns  DM: id → {id, name, ed, room, key, made, on, t}        seats     DM: "campaign/seat" → {id, camp, name, dev, hash, card, seen, t}
+//   fights, monsters, post   DM, for later steps                      link      player: character id → {room, seat, key, name, on, t}
+// The keys are what lets a device into its campaign. They stay here: never in the character, the PDF, a report or the log.
+const Union = {
+  db: null, STORES: ["campaigns", "seats", "fights", "monsters", "link", "post"],
+  open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open("union", 1); r.onupgradeneeded = () => this.STORES.forEach((s) => r.result.createObjectStore(s)); r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); this.db = null; }; d.onclose = () => { this.db = null; }; ok(d); }; r.onerror = () => no(r.error); setTimeout(() => no(new Error("This browser is not letting the app save.")), 5000); }).catch((e) => { this.db = null; throw e; })); },
+  async tx(st, mode, fn) { const d = await this.open(); return new Promise((ok, no) => { const t = d.transaction(st, mode), r = fn(...[].concat(st).map((s) => t.objectStore(s))); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error || new Error("not saved")); }); },
+  get(st, k) { return this.tx(st, "readonly", (o) => o.get(k)); }, put(st, k, v) { return this.tx(st, "readwrite", (o) => o.put(v, k)); }, del(st, k) { return this.tx(st, "readwrite", (o) => o.delete(k)); },
+  under: (p) => IDBKeyRange.bound(p + "/", p + "0", false, true), // "/" comes just before "0", so this is every key that starts with "p/"
+  all(st, p) { return this.tx(st, "readonly", (o) => o.getAll(p === undefined ? undefined : this.under(p))); }
+};
+
+// ---------- the connection ----------
+// One place in a room, or at a join code. It gets itself back after anything: a locked phone, a change of network, a relay that starts again. An old connection may take a minute to admit it is dead, so nobody waits for it: a new one is quicker.
+//   o.url, o.hello() → the first message, o.heard(m) → every message, o.told(state, code, why)
+//   states: "up", "off" (trying again; said only after a moment, so a quick change doesn't flicker), "over" (it will not try again by itself: see STOP)
+class Line {
+  constructor(o) {
+    Object.assign(this, { ws: null, up: false, upAt: 0, over: false, rx: 0, began: 0, tries: 0, due: 0, timer: 0, soft: 0, hid: document.hidden ? Date.now() : 0, said: "" }, o); this.beat = setInterval(() => this.look(), 1000);
+    this.ears = [[document, "visibilitychange", () => { if (document.hidden) this.hid = this.hid || Date.now(); else this.wake(); }], [window, "pagehide", () => { this.hid = this.hid || Date.now(); }], [window, "pageshow", () => this.wake()], [document, "resume", () => this.wake()], [window, "online", () => this.wake(true)], [window, "offline", () => this.ask(2000)]].concat(navigator.connection && navigator.connection.addEventListener ? [[navigator.connection, "change", () => this.wake(true)]] : []);
+    this.ears.forEach(([t, k, f]) => t.addEventListener(k, f)); this.go();
+  }
+  go() {
+    this.drop(); this.over = false; this.began = Date.now(); this.tries++; let w; try { w = this.ws = new WebSocket(this.url); } catch (e) { return this.later(); } const mine = () => w === this.ws; this.softly();
+    w.onopen = () => { if (mine()) try { w.send(JSON.stringify(this.hello())); } catch (e) {} };
+    w.onmessage = (e) => {
+      if (!mine()) return; this.rx = Date.now(); if (e.data === "q") { this.due = 0; return; } let m; try { m = typeof e.data === "string" && e.data.length <= 70000 ? JSON.parse(e.data) : null; } catch (x) { return; } if (!m || typeof m !== "object" || typeof m.k !== "string") return;
+      if (!this.up && (m.k === "in" || m.k === "wait")) { this.up = true; this.upAt = Date.now(); this.quiet(); this.tell("up"); } try { this.heard(m); } catch (x) { console.error(x); }
+    };
+    w.onclose = (e) => { if (!mine()) return; Log.add("live", "closed " + e.code); if (Line.STOP.includes(e.code)) { this.drop(); this.quiet(); this.over = true; return this.tell("over", e.code, e.reason); } this.later([1003, 1008, 1009].includes(e.code) ? 30000 : 0); }; // those three mean that this side broke a rule, so trying again at once won't help
+  }
+  quiet() { clearTimeout(this.soft); this.soft = 0; }
+  drop() { clearTimeout(this.timer); this.timer = 0; const w = this.ws; this.ws = null; this.up = false; this.due = 0; if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; try { w.close(); } catch (e) {} } }
+  softly() { if (!this.soft && this.said !== "off") this.soft = setTimeout(() => { this.soft = 0; if (!this.up && !this.over) this.tell("off"); }, 1200); }
+  later(ms) { const n = Math.max(0, this.tries - 1); this.drop(); if (this.shutUp) return; this.softly(); this.timer = setTimeout(() => this.go(), ms || Math.min(8000, 500 * 2 ** Math.min(n, 4)) * (0.7 + Math.random() * 0.6)); }
+  tell(s, code, why) { this.said = s; if (s !== "over") Log.add("live", s === "up" ? "connected" : "connection lost"); this.told(s, code || 0, String(why || "")); }
+  // is anyone there? If no answer comes in time, a new connection is made
+  ask(ms) { if (!this.ws || this.ws.readyState !== 1) return; const t = Date.now() + ms; this.due = this.due ? Math.min(this.due, t) : t; try { this.ws.send("p"); } catch (e) {} }
+  send(m) { if (!this.up || !this.ws || this.ws.readyState !== 1) return false; try { this.ws.send(JSON.stringify(m)); } catch (e) { return false; } if (!this.due) this.ask(5000); return true; }
+  look() {
+    const t = Date.now(); if (this.over || !this.ws) return; if (this.up && this.tries && t - this.upAt > 10000) this.tries = 0;
+    if ((!this.up && t - this.began > 10000) || (this.due && t > this.due)) { Log.add("live", "no answer"); return this.go(); } if (this.up && !this.due && t - this.rx > 20000) this.ask(10000);
+  }
+  // back on screen, or on another network. A short look at another app only needs a quick question; after anything longer a new connection comes at once
+  wake(net) {
+    if (this.over || document.hidden) return; const t = Date.now(), away = this.hid ? t - this.hid : 0; this.hid = 0; if (!net && !away) return;
+    if (this.up && t - this.rx < 2500) return this.ask(2000); if (!net && this.up && away < 5000) return this.ask(2000); if (!this.up && this.ws && t - this.began < 2500) return; this.tries = 0; this.go();
+  }
+  end() { this.shutUp = true; clearInterval(this.beat); this.ears.forEach(([t, k, f]) => t.removeEventListener(k, f)); this.over = true; this.drop(); this.quiet(); }
+}
+// what the relay means by closing: 1000 done, 4001 opened somewhere else, 4002 the app is too old, 4003 needs the host password, 4004 that code means nothing, 4005 not in this party, 4007 the DM said no, 4008 too many wrong passwords, 4009 ask for another code
+Line.STOP = [1000, 4001, 4002, 4003, 4004, 4005, 4007, 4008, 4009];
+
+Live.place(location);
+if (!Live.dm && /\/dm\.html$/.test(location.pathname)) { Live.lost = true; Live.set("side", "p"); history.replaceState(null, "", "./"); } // the DM's page isn't on this device yet and couldn't be fetched
+else if (!Live.dm && Live.on() && Live.get("side", "p") === "dm") location.replace("dm.html");

@@ -93,5 +93,5 @@ class Line {
 Line.STOP = [1000, 4001, 4002, 4003, 4004, 4005, 4007, 4008, 4009];
 
 Live.place(location);
-if (!Live.dm && /\/dm\.html$/.test(location.pathname)) { Live.set("side", "p"); history.replaceState(null, "", "./"); } // the DM's page isn't on this device yet and couldn't be fetched
+if (!Live.dm && /\/dm\.html$/.test(location.pathname)) { Live.lost = true; Live.set("side", "p"); history.replaceState(null, "", "./"); } // the DM's page isn't on this device yet and couldn't be fetched
 else if (!Live.dm && Live.on() && Live.get("side", "p") === "dm") location.replace("dm.html");

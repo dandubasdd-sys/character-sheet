@@ -6,15 +6,17 @@ import { build } from "esbuild";
 import crypto from "node:crypto"; import fs from "node:fs"; import path from "node:path"; import vm from "node:vm"; import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), at = (...p) => path.join(ROOT, ...p), rd = (...p) => fs.readFileSync(at(...p), "utf8"), only = process.argv[2] || "all";
 const JS = ["log", "report", "pdfio", "core", "dialogs", "spells", "table", "play", "effects", "spellbook", "cloud", "notes", "sheet", "main", "phone", "install", "hp", "features", "acro", "rules"]; // a new file also needs a <script> line in src/index.html
+// Only in the party version: live games. LIVE goes into the player's page, DM is the DM's own page, and those of its files that no player needs (DMF) are downloaded only when it is opened
+const LIVE = ["live", "courier", "pwa", "party"], DM = ["log", "live", "courier", "dm"], DMF = ["dm.html", "dm.css", "js/dm.js", "vendor/htm-preact.js"], RELAYS = "wss://union-relay.character-union.workers.dev wss://union-test.character-union.workers.dev";
 const FONTS = ["grenze-600", "grenze-700", "alegreya-sans-400", "alegreya-sans-700"], once = (t, a, b) => { if (t.split(a).length !== 2) throw new Error("expected exactly one: " + a); return t.replace(a, () => b); };
 const notes = JSON.parse(rd("src", "changes.json")), ver = notes[0].v;
 // two files that declare the same name would break the page, because every file shares one scope
-new vm.Script(JS.filter((f) => f !== "acro" && f !== "rules").map((f) => rd("src", f + ".js")).join("\n"), { filename: "all of src" });
+for (const [l, n] of [[[...JS, ...LIVE], "all of src"], [DM, "all of the DM page"]]) new vm.Script(l.filter((f) => f !== "acro" && f !== "rules").map((f) => rd("src", f + ".js")).join("\n"), { filename: n });
 if (!fs.existsSync(at("node_modules", "esbuild"))) throw new Error("Run npm ci first.");
 const engine = (await build({ entryPoints: [at("src", "engine-worker.js")], bundle: true, format: "iife", platform: "browser", minify: true, write: false, logLevel: "error" })).outputFiles[0].contents;
-function common(dir, css, js) {
+function common(dir, css, js, party) {
   fs.rmSync(dir, { recursive: true, force: true }); for (const d of ["js", "vendor", "fonts"]) fs.mkdirSync(path.join(dir, d), { recursive: true });
-  fs.writeFileSync(path.join(dir, "vendor", "engine.js"), engine); for (const f of fs.readdirSync(at("vendor"))) if (f.endsWith(".js")) fs.copyFileSync(at("vendor", f), path.join(dir, "vendor", f));
+  fs.writeFileSync(path.join(dir, "vendor", "engine.js"), engine); for (const f of fs.readdirSync(at("vendor"))) if (f.endsWith(".js") && (party || f !== "htm-preact.js")) fs.copyFileSync(at("vendor", f), path.join(dir, "vendor", f));
   for (const f of js) fs.copyFileSync(at("src", f + ".js"), path.join(dir, "js", f + ".js"));
   for (const f of FONTS) { const i = f.lastIndexOf("-"), n = f.slice(0, i), w = f.slice(i + 1); fs.copyFileSync(at("node_modules", "@fontsource", n, "files", n + "-latin-" + w + "-normal.woff2"), path.join(dir, "fonts", f + ".woff2")); }
   fs.writeFileSync(path.join(dir, "app.css"), css.map((f) => rd("src", f)).join("")); fs.copyFileSync(at("src", "icon-256.png"), path.join(dir, "icon-256.png")); fs.copyFileSync(at("THIRD-PARTY.txt"), path.join(dir, "THIRD-PARTY.txt"));
@@ -24,17 +26,20 @@ const list = (d, base = d) => fs.readdirSync(d, { withFileTypes: true }).flatMap
 const js = (v, ascii) => (Array.isArray(v) ? "[" + v.map((x) => js(x, ascii)).join(", ") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).map((k) => js(k, ascii) + ": " + js(v[k], ascii)).join(", ") + "}" : ascii ? JSON.stringify(v).replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")) : JSON.stringify(v));
 
 function pages() {
-  const D = at("docs"), wr = (f, s) => fs.writeFileSync(path.join(D, f), s), sha = (f, as) => crypto.createHash("sha256").update(fs.readFileSync(path.join(D, f))).digest(as); common(D, ["app.css", "phone.css", "pwa.css"], [...JS, "pwa"]);
+  const D = at("docs"), wr = (f, s) => fs.writeFileSync(path.join(D, f), s), sha = (f, as) => crypto.createHash("sha256").update(fs.readFileSync(path.join(D, f))).digest(as); common(D, ["app.css", "phone.css", "pwa.css", "party.css"], [...new Set([...JS, ...LIVE, ...DM])], true);
   fs.mkdirSync(path.join(D, "icons")); for (const f of fs.readdirSync(at("src", "icons"))) fs.copyFileSync(at("src", "icons", f), path.join(D, "icons", f)); fs.copyFileSync(at("src", "manifest.webmanifest"), path.join(D, "manifest.webmanifest")); wr(".nojekyll", "");
-  // the page may only talk to its own site. The live service's address is added to connect-src when it exists
-  const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src data: blob:; connect-src 'self'; manifest-src 'self'; base-uri 'none'";
+  // the pages may only talk to their own site, and to the two relays: the party's and the test one. The built files are the same for both addresses, and the app picks its relay from the address it was opened from
+  const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src data: blob:; connect-src 'self' " + RELAYS + "; manifest-src 'self'; base-uri 'none'";
   let h = rd("src", "index.html").replace(/<meta name="claude:search"[^>]*>\n/, "");
   h = once(h, '<link rel="icon"', '<meta http-equiv="Content-Security-Policy" content="' + csp + '">\n<meta name="description" content="Play from an MPMB character sheet PDF: hit points, spells, features, gear, notes and dice."><meta name="robots" content="noindex">\n<meta property="og:title" content="Character Sheet"><meta property="og:description" content="Open your MPMB character sheet PDF and play from it. Installs on phones and computers, and works offline.">\n<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Char Sheet"><meta name="mobile-web-app-capable" content="yes">\n<link rel="icon"');
-  h = once(h, '<script src="js/report.js"></script>', '<script src="js/report.js"></script>\n<script src="js/pwa.js"></script>'); wr("index.html", h);
+  h = once(h, '<script src="js/report.js"></script>', '<script src="js/report.js"></script>\n' + LIVE.slice(1).map((f) => '<script src="js/' + f + '.js"></script>').join("\n")); h = once(h, '<script src="js/log.js"></script>', '<script src="js/log.js"></script>\n<script src="js/live.js"></script>'); wr("index.html", h);
+  // the DM's page runs no sheet and shows only its own files, so its rules are tighter
+  wr("dm.html", once(rd("src", "dm.html"), "%CSP%", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' " + RELAYS + "; manifest-src 'self'; base-uri 'none'; form-action 'none'")); wr("dm.css", rd("src", "dm.css"));
   const b = crypto.createHash("sha256").update(list(D).map((f) => f + sha(f, "hex")).join("") + js(notes, true)).digest("hex").slice(0, 10); // same content, same number
   wr("js/main.js", once(fs.readFileSync(path.join(D, "js/main.js"), "utf8"), "Build: BUILD", "Build: " + ver + "-" + b));
   const about = js({ build: b, v: ver, date: notes[0].date, notes }); wr("about.json", about); const F = Object.fromEntries(list(D).map((f) => [f, sha(f, "base64")])); wr("version.json", about);
-  wr("sw.js", once(once(rd("src", "sw.js"), "%BUILD%", b), "%FILES%", js(F))); console.log("docs/: version", ver + ", build", b + ",", Object.keys(F).length, "files");
+  const G = Object.fromEntries(DMF.map((f) => { const s = F[f]; if (!s) throw new Error("missing: " + f); delete F[f]; return [f, s]; }));
+  wr("sw.js", once(once(once(rd("src", "sw.js"), "%BUILD%", b), "%FILES%", js(F)), "%DM%", js(G))); console.log("docs/: version", ver + ", build", b + ",", Object.keys(F).length, "files and", DMF.length, "for the DM");
 }
 function claude() {
   const D = at("out", "claude"), f = (n) => fs.readFileSync(path.join(D, n)), t = (n) => f(n).toString("utf8").replaceAll("</script", "<\\/script"); common(D, ["app.css", "phone.css"], JS); fs.copyFileSync(at("src", "index.html"), path.join(D, "index.html"));
