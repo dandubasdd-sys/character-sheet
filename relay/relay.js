@@ -5,6 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 //   /c/CODE   the waiting room for a join code. It means something only while the DM's join panel is connected to it
 //
 // Every message is JSON with a kind, k. The first one is always hello, with v, the version of these messages that the device speaks.
+// Then the device waits for "in" (or "wait", at a code) before it says anything else: sending early closes the connection.
 //   to a room, DM       {k:"hello", v, role:"dm", key, host}       host, the host password: only to make a room, or to take one over with a new key
 //   to a room, player   {k:"hello", v, role:"p", id, key}          id: the seat
 //   to a code, DM       {k:"hello", v, role:"dm", room, until, pass}   as the room gave them
@@ -18,11 +19,11 @@ import { DurableObject } from "cloudflare:workers";
 //   the player hears          wait   then come {room, id}
 //
 // "p" gets "q" back without waking anything. Reasons a connection is closed, for the app to act on:
-//   4001 opened somewhere else        4004 that code means nothing           4007 the DM said no
+//   4001 a newer connection has this place   4004 that code means nothing           4007 the DM said no
 //   4002 the app is too old           4005 not in this party (any more)      4008 too many wrong passwords, wait a minute
 //   4003 needs the host password      4009 ask the room for another code     1013 full, try again      1000 done      others: a rule was broken
 const NEWEST = 1, OLDEST = 1;                                         // the relay goes out before the app, so it has to understand the app players have now as well as the next one
-const MAX_BYTES = 65536, MAX_STRANGERS = 10, SILENT_MS = 10000, BURST = 1000, PER_SECOND = 60, MAX_SEATS = 40, TRIES = 10, TRY_MS = 6000, PASS_MS = 12 * 3600 * 1000, MIN_PASSWORD = 20;
+const MAX_BYTES = 65536, MAX_STRANGERS = 10, BURST = 1000, PER_SECOND = 60, MAX_SEATS = 40, TRIES = 10, TRY_MS = 6000, PASS_MS = 12 * 3600 * 1000, MIN_PASSWORD = 20;
 const PASS = ["do", "ok", "now"], ROOM = /^[A-Za-z0-9_-]{22}$/, ID = /^(?!dm$)[A-Za-z0-9_-]{1,40}$/, KEY = /^[A-Za-z0-9_-]{22,128}$/, HASH = /^[0-9a-f]{64}$/, LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // 32 of them, so a random byte picks fairly
 const J = JSON.stringify, is = (v, shape) => typeof v === "string" && shape.test(v), text = (v, max) => typeof v === "string" && v.length > 0 && v.length <= max;
 
@@ -48,18 +49,16 @@ export default {
 class Guarded extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.rate = new Map(); ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("p", "q")); }
   all(...st) { return this.ctx.getWebSockets().filter((s) => s.readyState === 1).map((s) => [s, s.deserializeAttachment()]).filter((x) => x[1] && (!st.length || st.includes(x[1].st))); }
-  log(what, more) { console.log(J({ what, ...more })); }              // counts and reasons only: never names, keys, codes, rooms, addresses or messages
+  log(what, more) { console.log(J({ what, ...more, ...(this.pushed && { pushed: this.pushed }) })); this.pushed = 0; }        // counts and reasons only: never names, keys, codes, rooms, addresses or messages. Never call it from fetch: Cloudflare may add the address of that visit, which names the room
   shut(ws, code, why) {                                               // forget it first: messages already on their way are then ignored
     const w = ws.deserializeAttachment(); ws.serializeAttachment(null); this.rate.delete(ws); this.log("closed", { code, why }); ws.close(code, why); if (w) this.gone(w);
   }
   swap(ws) { ws.serializeAttachment(null); this.shut(ws, 4001, "opened somewhere else"); }          // the same one again on a new connection. The note goes first, so nobody hears that it left
+  late(w, l) { return l.some((x) => x[1].t > w.t); }                  // a slow hello, after the same device has already come back on a newer connection
 
   async fetch(req) {
-    const strangers = this.all("new", "checking");
-    if (strangers.length >= MAX_STRANGERS) {                          // make room by closing one that has been silent, or refuse
-      const silent = strangers.find((x) => Date.now() - x[1].t > SILENT_MS); if (!silent) { this.log("full"); return new Response("busy", { status: 503 }); }
-      this.shut(silent[0], 1008, "said nothing");
-    }
+    const strangers = this.all("new", "checking").sort((x, y) => x[1].t - y[1].t);                    // when it is full, the one who has waited longest goes. A real device says hello at once, so refusing newcomers instead would only keep the party out
+    while (strangers.length >= MAX_STRANGERS) { const [s] = strangers.shift(); s.serializeAttachment(null); s.close(1013, "busy"); this.pushed = (this.pushed || 0) + 1; }
     const [a, b] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(b); b.serializeAttachment({ st: "new", at: crypto.randomUUID(), on: new URL(req.url).pathname.slice(3), t: Date.now(), ip: req.headers.get("CF-Connecting-IP") || "" });
     return new Response(null, { status: 101, webSocket: a });
   }
@@ -105,6 +104,7 @@ export class Room extends Guarded {
     if (!this.still(ws)) return;                                      // everything from here to the end happens in one go
     if (host) { this.q("CREATE TABLE IF NOT EXISTS seat(id TEXT PRIMARY KEY, key TEXT NOT NULL) WITHOUT ROWID"); this.save("dm", h); }
     if (this.key(id) !== h) return this.shut(ws, 4005, "not in this party");
+    if (!host && this.late(w, this.of(id))) return this.swap(ws);
     this.of(id).forEach(([s]) => this.swap(s));
     ws.serializeAttachment({ ...w, st: "in", id }); ws.send(J({ k: "in", v: NEWEST, ...(dm && { seats: this.seats() }) })); this.here(); this.log("in", { here: this.all("in").length });
   }
@@ -144,12 +144,15 @@ export class Door extends Guarded {
   async hello(ws, w, m) {
     if (m.role !== "dm") {
       if (!is(m.key, HASH) || !text(m.name, 40) || !text(m.dev, 40)) return this.shut(ws, 1008, "hello first");
-      const dm = this.dm(); if (!dm) return this.shut(ws, 4004, "no such code"); if (this.all("waiting").length >= MAX_STRANGERS) return this.shut(ws, 1013, "full");
+      const dm = this.dm(); if (!dm) return this.shut(ws, 4004, "no such code");
+      this.all("waiting").forEach(([s, x]) => x.key === m.key && this.shut(s, 4001, "opened somewhere else"));                                           // the same device again: the DM hears that the first has gone, so can't let in a dead one
+      if (this.all("waiting").length >= MAX_STRANGERS) return this.shut(ws, 1013, "full");
       const me = { ...w, st: "waiting", key: m.key, name: m.name, dev: m.dev }; ws.serializeAttachment(me); ws.send(J({ k: "wait" })); return this.knock(dm[0], me);
     }
     if (!is(m.room, ROOM) || !Number.isInteger(m.until) || !text(m.pass, 64)) return this.shut(ws, 1008, "hello first");
     const good = await same(m.pass, await sign(this.env, `door ${w.on} ${m.room} ${m.until}`)); if (!this.still(ws)) return;
     const old = this.dm(); if (!good || m.until < Date.now() || (old && old[1].room !== m.room)) return this.shut(ws, 4009, "ask for another code");
+    if (old && this.late(w, [old])) return this.swap(ws);
     if (old) this.swap(old[0]);                                       // those waiting stay
     ws.serializeAttachment({ ...w, st: "in", room: m.room }); ws.send(J({ k: "in", v: NEWEST })); this.all("waiting").forEach((x) => this.knock(ws, x[1]));
   }
@@ -161,7 +164,7 @@ export class Door extends Guarded {
   }
 }
 
-// Counts wrong host passwords from one address, across all rooms. It saves nothing, so it forgets once it has been quiet for a while: it slows a guesser down, and the length of the password is what stops one.
+// Counts wrong host passwords from one address, across all rooms. It saves nothing, so it forgets after some ten quiet seconds: a patient guesser gets about one try a second. The length of the password is what stops one.
 export class Tries extends DurableObject {
   left = TRIES; t = Date.now();
   take() { const now = Date.now(); this.left = Math.min(TRIES, this.left + (now - this.t) / TRY_MS); this.t = now; if (this.left < 1) return false; this.left--; return true; }

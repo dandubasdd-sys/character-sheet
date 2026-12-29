@@ -302,9 +302,9 @@ The code is the name of a temporary waiting room that only exists while your joi
 | Peek at monster HP from a player’s device | It is never sent, so there is nothing to find |
 | Pretend to be you or another player | Each device has a random 128-bit key. The relay stores only a scrambled copy, and stamps the sender on every message itself |
 | Fake a message from the relay, such as “everyone left” | The relay passes on only three kinds of message between devices, and writes the rest itself |
-| Flood the relay, or send it rubbish | That one connection is closed and nobody else notices. At most ten strangers can wait at once, and nothing about them is saved |
+| Flood the relay, or send it rubbish | That one connection is closed and nobody else notices. At most ten strangers fit at once, the one who has been there longest makes way, and nothing about them is saved |
 | Change another player’s sheet | The relay only delivers a player’s messages to the DM |
-| Run their own campaigns on your relay | Starting one needs a host password, which you set once in Cloudflare and share with any other DM. After ten wrong tries a guesser has to wait |
+| Run their own campaigns on your relay | Starting one needs a host password, which you set once in Cloudflare and share with any other DM. After ten wrong tries a guesser is slowed to about one a second, which is hopeless against 20 random characters |
 | Use up your free limits | Nothing completely. Someone who finds the relay’s address could knock often enough to use up a day’s allowance. Sheets and fights then carry on without live updates |
 | Put code in a character’s name | Names are always shown as plain text, and the page blocks scripts that aren’t part of the app |
 

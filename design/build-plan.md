@@ -75,13 +75,14 @@ A phone can't open a page on the Mac's own `localhost`, and installing needs a s
 Built on 29 December from the trial, and agreed with the owner first. The messages and the reasons for closing a connection are listed at the top of `relay/relay.js`; the app has to speak exactly those.
 
 1. **A host password.** Creating a room, or taking one over with a new DM key, needs `env.HOST_PASSWORD`. Without that secret, or with one shorter than 20 characters, everything is refused. The app asks for it only when a campaign is started or moved to another laptop, and doesn't keep it.
-2. **Wrong passwords are counted by the relay itself,** for each internet address and across all rooms: ten, then ten more a minute. Cloudflare's own rate limit is only approximate, and its page doesn't say whether it is free. The count is kept in memory only, so it slows a guesser down. What stops one is the length of the password.
-3. **A waiting room for the join code.** While the join panel is open, the DM side also connects to `/c/CODE`. The room makes the code (six characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`) and a signed pass that opens its waiting room for 12 hours, so the password isn't needed again. A joining device sends its name, the kind of device and the hash of its new key. To let it in, the DM side first sends `seat` to the campaign's room, waits for its answer, then sends `let`. When the DM leaves, the code means nothing. If a code is taken (4009), ask for another.
+2. **Wrong passwords are counted by the relay itself,** for each internet address and across all rooms: ten at once, then one every six seconds. The count is kept in memory only and is forgotten after about ten quiet seconds, so a patient guesser gets about one try a second. What stops one is the length of the password. Cloudflare's own rate limit is only approximate, and its page doesn't say whether it is free.
+3. **A waiting room for the join code.** While the join panel is open, the DM side also connects to `/c/CODE`. The room makes the code (six characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`) and a signed pass that opens its waiting room for 12 hours, so the password isn't needed again. A joining device sends its name, the kind of device and the hash of its new key. To let it in, the DM side first sends `seat` to the campaign's room, waits for its answer, then sends `let`. When the DM leaves, the code means nothing. If a code is taken (4009), ask for another. A device that knocks again replaces its first knock.
 4. **Seats.** Rows are seats (party members), each with its current device key and no name. Letting a new device into a seat replaces the old key and closes the old device. A campaign holds 40.
 5. **Leaving, removing and deleting.** A player can leave, the DM can remove a device or delete the whole campaign. Each closes the connections at once, and deleting leaves nothing behind.
 6. **Strangers leave nothing behind.** In the trial, 50 made-up rooms left 50 small databases. Now a room saves nothing until the host password is accepted, and a waiting room never does.
-7. **A version number in `hello`,** and a clear refusal when it is too old. The relay goes out before the app, so it must understand both the app players have now and the next one.
-8. **Allowed addresses** come from `ALLOW` in the settings file. `localhost` is allowed only by the checks.
+7. **Reconnecting always works.** Ten connections that haven't said hello yet fit in a room. When it is full, the oldest of them makes way, so silent strangers can't keep the party out. Of two connections for the same seat, the newer one stays.
+8. **A version number in `hello`,** and a clear refusal when it is too old. The relay goes out before the app, so it must understand both the app players have now and the next one.
+9. **Allowed addresses** come from `ALLOW` in the settings file. `localhost` is allowed only by the checks.
 
 Its settings, in `relay/wrangler.jsonc` and `relay/wrangler.test.jsonc`:
 
@@ -94,7 +95,7 @@ Its settings, in `relay/wrangler.jsonc` and `relay/wrangler.test.jsonc`:
 
 **Done when** `npm test` runs the fault and attack tests against `relay/` itself, with new attack checks for the host password, the join code, seats and removal, and all pass. **Passed on 29 December,** on a simulator of Cloudflare and not yet on Cloudflare itself: `relay-attack` (strangers, fakes, floods, everything above), `relay-faults` (crashes, lost connections, and the relay killed halfway) and `relay-settings`.
 
-**One limit stays.** Whoever finds the relay's address could use up the day's free allowance, and the password can't stop that. Sheets and fights then carry on without live updates.
+**One limit stays.** Whoever finds the relay's address could use up the day's free allowance, and the password can't stop that. Someone who also knows the room's address, such as a removed player, could make reconnecting harder with dozens of connections a second. Sheets and fights then carry on without live updates.
 
 ### 1b. Cloudflare, then real phones, before any screens
 
@@ -110,7 +111,7 @@ He does the clicking himself, signed in to his own account. Check the names on t
 8. **The test address.** The same again from the same repository: name `union-test`, root directory `relay`, production branch `next`, deploy command `npx wrangler deploy -c wrangler.test.jsonc`, watch paths `relay/*` and `docs/*`, and a different `HOST_PASSWORD`.
 9. **Try real phones now.** Put one bare page on the test address that joins and shows a counter from the Mac. This is the biggest unknown left, so it comes before any screens.
 
-**Done when** an Android phone, an iPad and any iPhone he can borrow each keep up with the counter over mobile data, after five minutes locked, after switching from wifi to mobile, and after a new relay version is deployed while they are connected. Write down how long each took to come back.
+**Done when** an Android phone, an iPad and any iPhone he can borrow each keep up with the counter over mobile data, after five minutes locked, after switching from wifi to mobile, and after a new relay version is deployed while they are connected. Write down how long each took to come back. Also look at the relay's own log lines in Cloudflare after a join, a wrong code and a drop-out: none may show a room or a code.
 
 ### 1c. Live party
 

@@ -73,7 +73,7 @@ Push nothing to `main` on the day of a session. To undo a release, see "If a rel
 
 - Not started in `src/` yet. `relay/` is the Cloudflare service, and the comment at the top of `relay/relay.js` lists its messages and its reasons for closing a connection. `trial/courier.mjs` (counting and confirming changes) becomes `src/courier.js` in step 1c.
 - `npm test -- relay` runs its three checks in a simulator of Cloudflare: `relay-attack` (strangers, fakes and floods), `relay-faults` (crashes, lost connections and a relay restart; "8 of 8" means every sheet ended right) and `relay-settings`. `test/relay.mjs` starts the relay for them.
-- Cloudflare deploys `relay/` from `main` for the party and from `next` for the test address, so a push that changes it reaches a live service. The push check wants the full `npm test` on that exact relay first.
+- Cloudflare deploys `relay/` from `main` for the party and from `next` for the test address, so a push that changes it reaches a live service. For `main`, the push check wants the full `npm test` on that exact relay first. For `next` nothing stops you, so run it yourself.
 - `cd trial && npm install && npm run taps` shows why the DM screen is drawn differently from the sheet.
 - The steps, and what each must pass, are in `design/build-plan.md`. Work through them in order, each in a new session, the way "How each step is worked" says. Stop after each so the owner can try it, and keep its table of steps up to date.
 - Until release 1 is ready, the live part stays hidden unless the device has unlocked it. The build plan says how.
@@ -88,4 +88,5 @@ Push nothing to `main` on the day of a session. To undo a release, see "If a rel
 - On an iPhone, a home screen app can't see what Safari saved, and removing the app deletes its characters.
 - Safari can clear a website's data after a week without a visit. The DM side warns against it.
 - Take no message from another device on trust: check its kind, shape and size before using it. The first relay passed on fakes of its own messages.
+- Refusing newcomers when a room is full lets anyone with the room's address keep the party out. Close the oldest silent connection instead.
 - When a decision changes, change `design/` in the same commit.
