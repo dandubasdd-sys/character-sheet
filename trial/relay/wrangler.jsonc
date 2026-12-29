@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "relay-trial",
+  "main": "relay.js",
+  "compatibility_date": "2026-12-01",
+  // "exports" replaces the older "migrations" list. Once deployed, a Worker can't go back.
+  "exports": { "Room": { "type": "durable-object", "storage": "sqlite" } },
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  // Only the lines the relay writes itself. The automatic ones hold web addresses, and those name the room.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "workers_dev": true,
+  "preview_urls": false
+}

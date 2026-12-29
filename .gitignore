@@ -1,3 +1,13 @@
 node_modules/
+out/
+private/
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+.wrangler/
+.dev.vars*
+.env*
 *.pdf
 *.zip
+Problem report*.txt
+Suggestion*.txt

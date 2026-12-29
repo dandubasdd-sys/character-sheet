@@ -1,0 +1,46 @@
+// edit mode, level up, and a full trip out to the PDF and back
+const fs=require('fs');(async()=>{const {b,c,p}=await require('./page.js')({vp:{width:1360,height:950}});let bad=0;const ok=(n,x,y)=>{if(!x)bad++;console.log((x?'ok   ':'FAIL ')+n+(y!==undefined?'  '+JSON.stringify(y).slice(0,330):''))};
+const w=ms=>p.waitForTimeout(ms),idle=async()=>{await w(250);await p.waitForFunction(()=>Eng.busy===0||document.querySelector('dialog'),null,{timeout:40000});await w(250)},E=(f,a)=>p.evaluate(f,a),V=n=>E(n=>val(n),n),X=n=>E(n=>txt(n),n);
+const go=async x=>{if(['play','spells','gear','features','background','notes','extras'].includes(x)){await p.click('#nav [data-v=summary]');await p.click('.tabs [data-v='+x+']')}else await p.click('#nav [data-v='+x+']');await w(300)};
+const dlg=async()=>{const t=await p.$$('dialog');const l=t[t.length-1];return l?(await l.innerText()).replace(/\s+/g,' ').slice(0,260):null};
+const drain=async tag=>{for(let i=0;i<8;i++){const t=await dlg();if(!t)return;console.log('  ['+tag+']',t.slice(0,120));const bs=await p.$$('dialog [data-end=ok], dialog footer .main, dialog .menu button:not(:disabled)');await bs[bs.length>0&&(await p.$('dialog .menu'))?0:bs.length-1].click();await idle()}};
+const type=async(id,v)=>{await p.fill('#i-'+id,v);await p.press('#i-'+id,'Tab');await idle();await drain(id)};
+// locked while not editing
+await go('build');ok('build is read only',await E(()=>!document.querySelector('.v-build input:not([type=checkbox]):not(#i-Total_Experience), .v-build textarea')));
+await go('sheet');await w(1500);await p.click('[data-w="AC Magic"]');await w(300);ok('PDF page locked',/Turn on Edit/.test(await p.innerText('#toast')));await p.click('#toast button');await w(300);ok('edit turned on',await E(()=>S.edit));await p.click('[data-w="AC Magic"]');await w(400);ok('editor opens',!!(await p.$('.sed')));await p.keyboard.press('Escape');await w(200);
+// edit on the summary
+await go('play');await type('Str','12');ok('score change recalculates',await X('Str Mod')==='+1'&&await X('Ath')==='+1',[await X('Str Mod'),await X('Ath'),await X('Str ST Mod')]);
+await p.click('.skl input[data-n="Ath Prof"]');await idle();ok('athletics proficient',await X('Ath')==='+4',await X('Ath'));await p.click('.skl input[data-n="Ath Exp"]');await idle();ok('expertise',await X('Ath')==='+7',await X('Ath'));
+await p.click('.svs input[data-n="Con ST Prof"]');await idle();ok('con save proficient',await X('Con ST Mod')==='+3',await X('Con ST Mod'));
+await type('Attack_2_Weapon_Selection','Shortbow');ok('shortbow added by the sheet',await X('Attack.2.To Hit')==='+3'||await X('Attack.2.To Hit')==='+6',[await X('Attack.2.To Hit'),await X('Attack.2.Damage'),await X('Attack.2.Range')]);
+await type('Attack_3_Weapon_Selection','Fire Bolt');ok('fire bolt',/2d10/.test(await X('Attack.3.Damage')),[await X('Attack.3.To Hit'),await X('Attack.3.Damage')]);
+await type('AmmoRightDisplay_Name','Arrows');await E(()=>setF('AmmoRightDisplay.Amount','20'));await idle();
+await type('Action_1','Read minds');await type('Reaction_1','Counter');ok('action box',await V('Action 1')==='Read minds');await type('Limited_Feature_3','Lucky');await type('Limited_Feature_Max_Usages_3','3');await E(()=>setF('Limited Feature Recovery 3','LR'));await idle();
+await p.screenshot({path:'g_edit.png',fullPage:true});
+// build: feats, armor, proficiencies, class
+await go('build');await type('AC_Shield_Bonus_Description','Shield +1');ok('shield +1',await V('AC')=='19',await V('AC'));await type('Language_6','Draconic');await type('Resistance_Damage_Type_1','Cold');await p.click('[data-a=dmgk][data-k=poison]');await idle();ok('immune poison',await E(()=>defenses('poison').m)===0);
+await p.click('[data-a=lvl]');await w(300);await p.click('dialog footer button[data-i="1"]');await idle();await drain('level');ok('level 6',await V('Character Level')=='6',await X('Class and Levels'));
+await type('All_ST_Bonus','zz');console.log('  bad bonus ->',await V('All ST Bonus'),(await p.innerText('#toast')).slice(0,80));
+const cp=await E(()=>creaturePages().map(x=>x.p));await type((cp[0]+'Comp.Race').replace(/[^\w]/g,'_'),'Wolf');ok('wolf',await X(cp[0]+'Comp.Use.HP.Max')==='11',await X(cp[0]+'Comp.Use.HP.Max'));
+await p.click('button:has-text("Add a wild shape page")');await idle();await w(1500);await drain('ws');const wp=await E(()=>creaturePages().filter(x=>x.t==='WSfront').map(x=>x.p)[0]);await type((wp+'Wildshape.Race.1').replace(/[^\w]/g,'_'),'Brown Bear');ok('bear',await X(wp+'Wildshape.1.HP Max')==='22',await X(wp+'Wildshape.1.HP Max'));
+await go('gear');await type('Extra_Magic_Item_1','Cloak of Protection');ok('cloak +1 AC',await V('AC')=='20',await V('AC'));ok('AC breakdown names cloak',await E(()=>JSON.stringify(acNow().p).includes('Cloak')));
+await go('background');await type('Personality_Trait','Curious about everything.');await go('features');await p.screenshot({path:'g_feat.png'});
+await p.click('#editb');await w(300);
+// play with it
+await go('play');await p.screenshot({path:'g_play.png',fullPage:true});await p.click('.at:has-text("Shortbow") .h .fld');await idle();ok('bow uses an arrow',await V('AmmoRightDisplay.Amount')=='19',await V('AmmoRightDisplay.Amount'));
+await go('extras');await p.screenshot({path:'g_extra.png',fullPage:true});const id=await E(p=>(p+'Comp.Use.HP.Current').replace(/\W/g,'_'),cp[0]);await p.fill('#a-'+id,'4');await p.click('.card:has(#a-'+id+') button:has-text("Damage")');await idle();ok('wolf hurt',await V(cp[0]+'Comp.Use.HP.Current')=='7',await V(cp[0]+'Comp.Use.HP.Current'));
+// settings that touch the PDF, bags, values, effects
+await go('settings');await p.click('[data-rule=enc]');await idle();await p.click('[data-rule=bag]');await idle();await p.click('[data-rule=conc]');await w(300);await go('gear');await p.click('button:has-text("Add a bag")');await w(300);await p.fill('#bn','Backpack');await p.click('dialog footer .main');await idle();await p.click('[data-a=gear][data-i="2"]');await w(300);await p.click('dialog button:has-text("Move to Backpack")');await idle();ok('bag subtotal on PDF',await V('Adventuring Gear Location.SubtotalName 1')==='BACK',[await V('Adventuring Gear Location.Row 2'),await V('Adventuring Gear Location.SubtotalName 1')]);
+await E(()=>{const k=vkey(txt('Adventuring Gear Row 2'));S.x.vals[k]=12;extras('v')});await E(()=>fxAdd(fxDef('Mage Armor')));await E(()=>fxAdd(fxDef('Bless'),true));await E(()=>{S.x.cond=['Prone'];S.x.exh=1;extras('c')});await idle();
+// rests
+await p.fill('#amt','9');await p.click('[data-a=hurt]');await idle();await p.click('#srest');await w(200);await p.fill('dialog [data-h="2"]','2');await p.click('dialog footer .main');await idle();await w(500);ok('short rest',await V('HD2 Used')=='2',[await V('HP Current'),await V('HD2 Used'),await E(()=>fxOn().map(f=>f.n))]);
+await p.click('#lrest');await w(200);console.log('  long:',await dlg());await p.click('dialog footer .main');await idle();await w(500);ok('long rest',await V('HP Current')===await V('HP Max')&&await V('HD2 Used')=='',[await V('HP Current'),await E(()=>[S.x.exh,fxOn().length,S.x.conc])]);
+await E(()=>fxAdd(fxDef('Shield of Faith')));await E(()=>{S.x.cond=['Prone'];S.x.exh=2;extras('c')});await idle();ok('no errors',!p.errs.length&&!(await E(()=>S.errors.length)),[p.errs,await E(()=>S.errors)]);
+// export, reload, import
+await w(1200);await p.click('#exp');await p.waitForSelector('dialog footer .main',{timeout:60000});const [d]=await Promise.all([p.waitForEvent('download'),p.click('dialog footer .main')]);await d.saveAs(require('./page.js').tmp('exported.pdf'));console.log('exported',d.suggestedFilename(),fs.statSync(require('./page.js').tmp('exported.pdf')).size);
+const before=await E(()=>{const o={f:{},x:JSON.stringify(S.x),p:S.pages.map(p=>p.t).join()};for(const n in S.f)o.f[n]=[S.f[n].v,S.f[n].w.map(w=>w.p+':'+w.F).join()];return o});fs.writeFileSync(require('./page.js').tmp('before.json'),JSON.stringify(before));
+const cmp=async t=>{const r=await E(o=>{const k=[];for(const n in o.f){if(!S.f[n]){k.push('missing '+n);continue}if(S.f[n].v.replace(/\r\n?/g,'\n')!==o.f[n][0].replace(/\r\n?/g,'\n'))k.push(n+': '+JSON.stringify(o.f[n][0]).slice(0,60)+' -> '+JSON.stringify(S.f[n].v).slice(0,60));else if(S.f[n].w.map(w=>w.p+':'+w.F).join()!==o.f[n][1])k.push('w '+n)}return [k.length,k.slice(0,8),Object.keys(S.f).length-Object.keys(o.f).length,JSON.stringify(S.x)===o.x,S.pages.map(p=>p.t).join()===o.p]},before);ok(t,r[0]===0&&r[2]===0&&r[3]&&r[4],r)};
+await p.reload();await p.waitForFunction(()=>document.body.classList.contains('has')&&S.ready,null,{timeout:60000});await w(800);await cmp('after reload');
+await p.setInputFiles('#file',require('./page.js').tmp('exported.pdf'));await w(1500);await p.waitForFunction(()=>document.querySelector('#load').hidden&&S.ready,null,{timeout:60000});await w(800);await cmp('after importing the export');
+ok('rules came back',await E(()=>rule('enc')&&rule('bag')&&!rule('conc')&&defenses('poison').m===0&&bagList(gearRows())[0].n==='Backpack'&&worth(txt('Adventuring Gear Row 2'))===12&&fxOn()[0].n==='Shield of Faith'));
+await p.screenshot({path:'g_after.png'});console.log('errs',p.errs,await E(()=>S.errors),'bad',bad);await b.close()})().catch(e=>{console.log('CRASH',e.message.slice(0,700));process.exit(1)})

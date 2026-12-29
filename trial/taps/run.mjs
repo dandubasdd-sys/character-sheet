@@ -1,0 +1,7 @@
+// How many taps survive while live numbers keep arriving? Compares swapping the whole view with Preact. Run from trial/: npm run taps
+import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { createRequire } from "node:module"; import { fileURLToPath } from "node:url";
+const D = path.dirname(fileURLToPath(import.meta.url)), pw = createRequire(path.join(D, "../../package.json"))("playwright"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const files = { "/": "index.html", "/page.js": "page.js", "/htm.js": "../node_modules/htm/preact/standalone.umd.js" }, s = http.createServer((q, r) => { const f = files[q.url.split("?")[0]]; if (!f) { r.statusCode = 404; return r.end(); } r.setHeader("content-type", f.endsWith("js") ? "text/javascript" : "text/html"); r.end(fs.readFileSync(path.join(D, f))); }).listen(8131);
+const b = await pw.chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, args: ["--no-sandbox"] } : {});
+for (const mode of ["swap", "preact"]) { const p = await b.newPage(); await p.goto("http://localhost:8131/?" + mode); await p.waitForSelector("#b0"); let n = 0; while (n < 60) { const x = await (await p.$("#b" + (n % 8)))?.boundingBox().catch(() => null); if (!x) continue; await p.mouse.move(x.x + 5, x.y + 5); await p.mouse.down(); await wait(90); await p.mouse.up(); n++; } console.log(mode + ": " + (await p.evaluate(() => window.hits)) + " of " + n + " taps counted"); }
+await b.close(); s.close();

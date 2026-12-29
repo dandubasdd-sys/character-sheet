@@ -4,13 +4,21 @@
   "private": true,
   "description": "Plays from an MPMB character sheet PDF",
   "scripts": {
-    "build": "bash build.sh"
+    "prepare": "node tools/setup.mjs",
+    "build": "node tools/build.mjs",
+    "build:pages": "node tools/build.mjs pages",
+    "serve": "node tools/serve.mjs",
+    "test": "node test/run.mjs"
   },
   "devDependencies": {
     "@fontsource/alegreya-sans": "5.3.1",
     "@fontsource/grenze": "5.3.1",
     "@jitl/quickjs-singlefile-browser-release-asyncify": "0.32.0",
     "quickjs-emscripten-core": "0.32.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1"
+  },
+  "engines": {
+    "node": ">=22.19"
   }
 }

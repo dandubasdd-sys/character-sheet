@@ -1,0 +1,278 @@
+# Build plan for release 1
+
+How to get from version 1.4 to the first live session, around 8 January 2027. **Scope, order, dates and progress live only here.** The other documents point to this one. The [brief](brief.md) says what it should feel like, and the [technical design](technical-design.md) says why it is built this way. Where they are silent, this plan fills the gap. Those parts are marked **(proposal)**: they are engineering choices the owner has not been asked about. Change them if you find something better, and tell him if it changes what he sees.
+
+| Step | State |
+| --- | --- |
+| Damage, undo and saving in today's sheet | Done, version 1.4 |
+| Trial of the relay and of counting changes | Done, in `trial/`: faults and attacks both pass |
+| 1a. The relay | Next |
+| 1b. Cloudflare and real phones | Needs the owner |
+| 1c. Live party | Not started |
+| 1d. One change, all the way there and back | Not started |
+| 2. Turns and monsters | Not started. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
+| 3. Checks, undo and the practice fight | Not started |
+
+## What has to be ready for 8 January
+
+The date is fixed, so the amount is not. Each step works at the table by itself, with Improved Initiative doing the rest.
+
+| Finished by the practice fight | On the night |
+| --- | --- |
+| Step 1 | **Enough to use.** The app shows the party and sends damage, healing and conditions. Improved Initiative runs turns and monsters |
+| Steps 1 and 2 | The app runs the whole fight. Improved Initiative stays open as the backup |
+| All three | Release 1 as planned |
+
+Never start a step to save the date while the one before it still has a known fault.
+
+## What is in release 1
+
+| In | Not yet |
+| --- | --- |
+| Joining with a typed code, approving devices, reconnecting | QR code (release 2) |
+| Live party view, with a tap for more on each player | Read-only whole sheet, inventory and gold (2) |
+| Simple entries for players without a sheet or who are absent, filled from their last numbers if there are any | Companions (2) |
+| Monsters from the 2024 free rules; your own with name, AC and HP, the rest optional | Other books, the full monster form, 2014 rules (2) |
+| Setting up a fight ahead of time and starting it later **(proposal)** | Waves, difficulty, loot, copying fights (2) |
+| Initiative: players type their die; monsters once per type, once each, or fixed | |
+| Turn order, End turn, You're next, hidden monsters, allies | What you have left this turn, timers and the other reminders (2) |
+| Damage, healing, temporary HP and conditions to players, confirmed or pushed through | Saves against several targets: until then, ask aloud and send damage; players have **Half** (2) |
+| Damage, healing and conditions on monsters | Legendary actions and recharge as dots; their text is in the stat block (2) |
+| Martial check and "one rat" | Shared roll log and secret rolls (2) |
+| Undo, reconnecting, the list of what happened while away | Players healing or buffing each other from their device: until then the DM sends it **(proposal: 2)** |
+| A backup file at the start and end of a session, and **Copy the fight as text** at any time | A backup file that keeps itself up to date (2). Session log, fun stats, loot, XP, handouts, NPCs, secrets (3) |
+
+The Improved Initiative import joins release 1 only if step 3 is finished by the phone test, around 4 January.
+
+## How each step is worked
+
+1. **A new session for each step** (1a, 1c, 1d, 2, 3), started in Plan mode. Agree the plan with the owner before writing code.
+2. **Work on the branch `next`,** in small commits that each pass their checks.
+3. **Risky things first.** Write the check for a rule before the code that has to meet it.
+4. **A second look before he sees it.** Have a fresh subagent compare the diff with this plan: is every point built, does each have a check, and does anything break correctness or privacy? Skip style. Then run the app and look at it.
+5. **Show evidence:** the commands and their results, and anything that was skipped.
+6. **He tries it at the test address.** Only after he agrees does `next` merge into `main`.
+
+## Two addresses: one for testing, one for the party (proposal)
+
+A phone can't open a page on the Mac's own `localhost`, and installing needs a secure address. Without a test address, every try on a real phone would mean a release to the whole party.
+
+| | Test | Party |
+| --- | --- | --- |
+| Branch | `next` | `main` |
+| App | `union-test.SOMETHING.workers.dev` | The GitHub Pages address, as now |
+| Relay | The same address | `union-relay.SOMETHING.workers.dev` |
+| Characters | Its own storage, so nothing real is at risk | The players' real ones |
+
+- The app picks its relay by the address it was opened from. On the test address it shows a **Test copy** label all the time, so nobody keeps a real character there.
+- Both addresses go into `connect-src` in `tools/build.mjs`, for the party version only. The built files stay the same for both.
+- **The live part still ships switched off** until release 1, because sheet fixes may go out before then. **Unlock (proposal):** tap the version line under "This app" in Settings five times. Keep it in `localStorage`, and let five more taps lock it again. On the test address it is always on.
+
+## Step 1: join, live party and the first changes
+
+### 1a. The relay, in `relay/`
+
+Start from `trial/relay/relay.js`. It passes the fault test and the attack test, so these are already done: one bad message closes one connection and no other; every message is checked for shape and size; the relay's own messages can't be faked by a player; strangers are limited to ten, receive nothing and leave nothing saved; a flood is cut off; the DM lets in the exact connection he saw. Keep both tests passing. It still lacks:
+
+1. **A host password.** Creating a room, or taking one over with a new DM key, needs `env.HOST_PASSWORD`. Refuse everything if that secret isn't set. Hash both values and compare them with `crypto.subtle.timingSafeEqual`. The password itself is the main defence, so it must be long and random (see 1b). Also limit wrong tries across all rooms, not per room, because a guesser can use a new room each time. Cloudflare's rate limit binding can do that if the free plan has it: check first.
+2. **A waiting room for the join code (proposal).** While the join panel is open, the DM side also connects to `/c/CODE`. A joining device connects there and sends its name and the hash of its new key. When the DM lets it in, the DM side adds that hash to the campaign's own room and tells the device the room's address. When the DM leaves, the code means nothing. Six characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, picked with `crypto.getRandomValues`; if one is taken, pick another.
+3. **Seats.** Rows are seats (party members), each with its current device key. Letting a new device into a seat replaces the old key.
+4. **Removing a device**, which also closes its connection.
+5. **A version number in `hello`,** and a clear refusal when it is too old. The relay goes out before the app, so it must understand both the app players have now and the next one.
+6. **Remove `stat`,** which only the trial needs.
+7. **Allowed addresses** come from the settings file, so `localhost` is allowed only while developing.
+
+Its settings, in `relay/wrangler.jsonc` and `relay/wrangler.test.jsonc`:
+
+- Names `union-relay` and `union-test` **(proposal)**.
+- `exports` for the class `Room`, as in the trial. It replaces the older `migrations`, and a deployed Worker can't go back. Don't rename the class later: that needs a planned change, and rolling back past it is blocked.
+- **Logs: only lines the relay writes itself,** with counts and reasons. Keep `invocation_logs` off: those lines hold web addresses, and the address names the room. Never log names, keys, room addresses or messages.
+- `relay/package.json` with its own lock file and an exact `wrangler` version. Cloudflare uses that version to deploy.
+- The test one also serves the app: `"assets": { "directory": "../docs", "html_handling": "none", "not_found_handling": "single-page-application", "run_worker_first": ["/r/*", "/c/*"] }`. With the default `html_handling` the app doesn't open offline, because `/index.html` is redirected. This was tried on 29 December.
+- **Not yet:** `"secrets": { "required": ["HOST_PASSWORD"] }`. It stops a deploy when the secret is missing, so it would also stop the very first one. Add it in 1b, step 7.
+
+**Done when** `npm test` runs the fault and attack tests against `relay/` itself, with new attack checks for the host password, the join code, seats and removal, and all pass.
+
+### 1b. Cloudflare, then real phones, before any screens
+
+He does the clicking himself, signed in to his own account. Check the names on the page as you go, because they change.
+
+1. Push `relay/` to `main` and `next`. It doesn't change the app.
+2. **Workers & Pages**, then **Create application**, then GitHub. Give access to the `character-sheet` repository only, and pick it.
+3. **The party's relay.** Project name `union-relay`, root directory `relay`, deploy command as it is.
+4. **Save and Deploy.** It ends with an address like `union-relay.SOMETHING.workers.dev`. That address is public and not a secret.
+5. In its **Settings**, under **Build**: production branch `main`, preview builds **off** (they aren't needed, and the older kind can't deploy this kind of Worker), watch paths include `relay/*`. A push with 20 or more commits can start a build anyway, which is one more reason to push nothing on a game day.
+6. **Settings**, **Variables and Secrets**, **Add**. Type **Secret**, name `HOST_PASSWORD`, and a password made by his password manager, 20 characters or more. **Deploy**. He gives it to nobody but the other DM.
+7. Now add the `secrets` line from 1a. Never list `HOST_PASSWORD` under `vars` as well: that replaces the secret.
+8. **The test address.** The same again from the same repository: name `union-test`, root directory `relay`, production branch `next`, deploy command `npx wrangler deploy -c wrangler.test.jsonc`, watch paths `relay/*` and `docs/*`, and a different `HOST_PASSWORD`.
+9. **Try real phones now.** Put one bare page on the test address that joins and shows a counter from the Mac. This is the biggest unknown left, so it comes before any screens.
+
+**Done when** an Android phone, an iPad and any iPhone he can borrow each keep up with the counter over mobile data, after five minutes locked, after switching from wifi to mobile, and after a new relay version is deployed while they are connected. Write down how long each took to come back.
+
+### 1c. Live party
+
+- `src/courier.js`: from `trial/courier.mjs`. Pure functions, no network, no screen.
+- `src/live.js`: connect, prove who you are, reconnect, send and receive. Used by both sides.
+- `src/party.js`: Join, the session bar, and the live numbers.
+- `src/dm.html`, `src/dm.js`, `src/dm.css`: campaigns, the join panel, the party view. Preact with htm from the start: `htm/preact/standalone.umd.js` goes in `vendor/`, and both licences in `THIRD-PARTY.txt`.
+- **Is this sheet ready?** When a player joins, check for a maximum HP, AC, initiative bonus, class and level. If something is missing, tell the player what to fill in and mark their tile. One of the two sample sheets has no maximum HP, so this will happen.
+
+**Storage (proposal):** a new database `union`, version 1. Make every store below from the start: once a version number goes up, an older app can no longer open the database, so a release that raises it can't be undone. Stores: `campaigns` (DM), `seats` (DM: party members and their last numbers), `fights` (DM), `monsters` (DM's own), `link` (player: character id, campaign, device key, courier state), `post` (DM: courier state for each seat). A fight and the messages it causes are written in one transaction.
+
+**The live numbers.** Rebuild after `UI.changed`, send at most once a second and only if different:
+
+| Sent | From |
+| --- | --- |
+| Name, class and level | `txt("PC Name")`, `txt("Class and Levels")` |
+| HP | `val("HP Current")` (blank means full), `hpMax()`, `num("HP Temp")` |
+| AC, speed | `acNow()`, `speedNow()` |
+| Conditions, exhaustion, concentration | `S.x.cond`, `S.x.exh`, `S.x.conc` |
+| Passive Perception, spell save DC | `passive("Perc")`, the fields `Spell save DC 1` and `2` |
+| Slots, limited uses, hit dice, death saves, inspiration | `slots()`, and the fields the Play view uses |
+| Initiative and proficiency | field `Initiative bonus`, `mods("init", "")`, field `Proficiency Bonus` |
+| Resistances and immunities | the same sources as `defenses()` |
+| The last changes it has applied | so a tile never shows a hit as both taken and waiting |
+
+**Done when**
+
+- Two sample sheets on two real devices show live on a third, over mobile data as well as wifi.
+- Locking a phone, closing the app, and turning wifi off and on all recover without anyone doing anything.
+- A second tab with the same character takes over, and the first says so.
+- A sheet with no maximum HP says so on both screens.
+- `npm test` passes, including the fault and attack tests against `relay/`.
+- With the live part locked, the app looks and behaves exactly as version 1.4.
+
+**The owner can try:** open the DM side on the Mac, join with his own phone, take damage on the phone and watch it on the Mac.
+
+### 1d. One change, all the way there and back
+
+This is where a mistake would hurt most, because it writes to real characters. So it comes before turns and monsters, not after them. Start with a single hit: typed on the Mac, answered on a phone, taken by a real sheet, shown on the Mac. Add the rest only when that survives the faults.
+
+- Damage, healing, temporary HP and conditions, sent from a player's tile.
+- Prompts on the player's side, one at a time, oldest first: **Take**, **Half**, **Change**.
+- Applying a change: `weigh(parts)`, then `hpRun`, then store the result in the sheet in the same moment `hpRun` returns, before anything else is awaited. The part of `hurt()` that ends concentration and offers the save has to be shared, not copied.
+- Push a waiting change through. Take back one that was sent.
+- "While you were away": one list, the final HP shown, **Accept all**.
+- **A way back for the player (proposal).** When a session starts, save a restore point named "Before the session", using the history the app already keeps, and don't let it be trimmed until the next session starts. It has to put back `S.x` as well as the sheet.
+- The messages are in the table under step 2.
+
+**Done when**
+
+- The fault test runs against the real `hpRun` on both sample sheets, not only made-up numbers, and every sheet ends right.
+- Locking the phone in the middle of a prompt, closing the app, and answering just as the DM pushes it through each end with the right HP on both screens.
+- "Before the session" puts a sheet back exactly, and the exported PDF opens.
+
+**The owner can try:** a pretend fight with his phone and tablet as two players, and Improved Initiative for the monsters. This is what 8 January looks like if nothing else is finished.
+
+## Step 2: turns and monsters
+
+- `src/fight.js`: takes a fight and an action, returns the next fight. No screen, no network, no clock. Turns point at a combatant's id.
+- The players' copy of the fight is built from a list of allowed fields in one function. Test that function hardest.
+- `src/monsters-2024.json`, made by a script in `tools/` from [Open5e](https://github.com/open5e/open5e-api), folder `data/v2/wizards-of-the-coast/srd-2024`, files `Creature`, `CreatureAction`, `CreatureActionAttack` and `CreatureTrait`. The counts in the technical design come from commit `50dbe59`. XP comes from the challenge rating. The 33 attacks without fields are read from their text.
+- **The credit the free rules require.** Add the exact statement from the legal page of SRD 5.2.1 to `THIRD-PARTY.txt` and to an About line in the app, and no other credit to Wizards. Copy it from the document itself, linked from [dndbeyond.com/srd](https://www.dndbeyond.com/srd).
+- The initiative prompt, and the session bar with whose turn it is, "You're next" and **End turn**.
+- **Copy the fight as text:** one button, always there. Everyone in order with HP, conditions and the round, ready to paste into notes or type into Improved Initiative. If the app itself is what broke, a backup file that only the app can open is no help.
+
+**Messages (proposal).** Everything in the left column travels through the courier, so it arrives once and in order.
+
+| Kind | From | Means |
+| --- | --- | --- |
+| `hit`, `heal`, `temp`, `cond`, `uncond` | DM | A change that waits for the player |
+| `ask` | DM | A roll is wanted: `init` in release 1 |
+| `push` | DM | Apply that waiting change now, without asking |
+| `undo` | DM | Take that change back, or drop it if it is still waiting |
+| `say` | DM | Words for one player: the answer to a martial check |
+| `took` | Player | What a change did, in amounts |
+| `rolled` | Player | The die and the bonus |
+| `check` | Player | A martial check on a named monster |
+| `endturn` | Player | |
+| `please` | Player | Asks the DM to undo something |
+
+Two more are not kept, because only the newest matters: `card` (a player's live numbers) and `view` (what players see of the fight). A change is named by its `e` and `n` together, as in `"9f2c11ab-41"`.
+
+**Done when**
+
+- Thousands of made-up fights end with the right numbers, in any order of actions and undos.
+- A search of everything sent to player devices finds no monster HP, AC, hidden name or gap in numbering.
+- One DM and seven players in eight browsers get through a three-round fight.
+- Players' devices don't download the DM files or the monsters.
+
+**The owner can try:** replay a fight he has already run, alone, with simple entries for the players. Time a round. If it is slower than Improved Initiative, find out why before adding anything.
+
+## Step 3: checks, undo and the practice fight
+
+- Martial check, with "One rat" filled in at exactly 1 HP.
+- Undo: put back the fight as it was before the last action, and send `undo` to any player whose sheet it had changed. Live numbers are not part of what is put back.
+- Setting up a fight ahead of time and starting it later.
+- Backup file: offered at the start of a session as well as the end, because the fight lives on one laptop. Save it, and open it on another laptop. Opening it starts a new `e`, and what was still waiting is counted again from 1.
+- Keep the screen on during a fight. Vibrate where the device can.
+- **The new name:** Character Union Manager, short label **Union**, in the manifest, the page title and the start page. The address stays. Release it by itself after the first session **(proposal)**: a renamed icon on game night looks like a missing app.
+
+**Done when** the whole-session test passes, including a reload in the middle of a prompt, and then the practice fight: three rounds, at least four real devices, one dropping out, and every sheet right at the end.
+
+The practice fight runs at the test address with copies of the players' sheets, so nobody's real character takes the damage.
+
+## Getting the party ready
+
+Seven people installing, opening a sheet and joining for the first time at the table would cost the start of the session. Do it before.
+
+| By | Who | What |
+| --- | --- | --- |
+| 30 December | Owner | Book the practice evening. Friends' free time is the tightest part of this plan, not the building |
+| 2 January | Owner | Ask each player: which device, is the app installed, does their own sheet open in it with HP and AC filled in? Anyone who can't gets a simple entry |
+| 4 to 6 January | Owner and three or more friends | The practice fight, at the test address |
+| Once it passes, 7 January at the latest | Claude Code | Release with the live part switched on |
+| Between that release and the session | Everyone | **Join from home.** The owner opens the join panel for half an hour, and each player joins once. A tile that shows the right numbers means that player is ready. Each exports their PDF as a backup |
+| 8 January | Everyone | Open the app. It reconnects by itself |
+
+## Dates that decide
+
+| When | Decide |
+| --- | --- |
+| 4 January, phone test | Which step is really finished? That is what 8 January gets. Switch the rest off. The Improved Initiative import only joins if step 3 is done |
+| Practice fight, 4 to 6 January | **Go** if every sheet was right at the end, the dropped device came back by itself, and nobody lost anything. Otherwise fix and repeat it, or fall back one row in the first table |
+| After the practice fight | Fixes only, each with a check that failed before the fix |
+| 8 January, and any game day | Push nothing to `main`: a relay update cuts every connection, and an app update asks players to restart |
+| The week after | Ten minutes on what slowed the table down, and the problem reports. Then choose what comes next |
+
+**Releases 2 and 3 are a list of wishes, not a plan.** They were chosen before anyone had played with this. After each session, pick the two or three things that would have helped most that night, and release those.
+
+## If a release goes wrong
+
+- **App:** revert the commit, give it a new version number, build, test, push `main`. Devices take it as an update.
+- **Relay:** in Cloudflare, the Worker's **Deployments**, the three dots on the last good version, **Rollback**. It keeps the list of devices.
+- **On the night:** press **Copy the fight as text**, carry on in Improved Initiative or on paper, and players use their own sheets. Look into it afterwards.
+- **A sheet went wrong:** "Before the session" puts it back.
+
+## Guidance checked, and where this plan differs
+
+Checked on 29 December 2026 against Cloudflare's [rules for Durable Objects](https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects/) and [Workers best practices](https://developers.cloudflare.com/workers/best-practices/workers-best-practices/), OWASP's [WebSocket security cheat sheet](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet) and Anthropic's [Claude Code best practices](https://code.claude.com/docs/en/best-practices). Different on purpose:
+
+| Usual advice | Here | Why |
+| --- | --- | --- |
+| Turn on all logs and traces | Only the relay's own lines | The automatic ones record addresses that name the room |
+| About 100 messages a minute for each connection | Bursts of 1,000, then 60 a second, once let in | A returning device is sent everything it missed at once |
+| Check a login again every 30 minutes | At every connection, and removal is instant | A check in the middle of a fight could drop a player |
+| Close silent strangers on a timer | Close them when their place is needed | A timer would wake the relay. They receive nothing, and only ten fit |
+| Cloudflare's own test plugin, TypeScript | The two trial tests with real connections, plain JavaScript | They test the whole path, and the project has no TypeScript |
+| Checks run by GitHub | `tools/guard.mjs` before every commit and push | The full checks need private character sheets |
+
+## Decisions waiting for the owner
+
+Built the first way unless he says otherwise.
+
+| Question | Plan for now | The other way |
+| --- | --- | --- |
+| A player hasn't answered a hit by the end of the next turn | It waits until the DM pushes it through | It goes through by itself, with a notice and **Undo** |
+| The new name | A week after the first session | With release 1 |
+| The Claude version during these ten days | Gets every sheet change, as now | Stays at 1.4 until after 8 January, except for anything that could lose data |
+
+## Easy to get wrong
+
+- **`sw.js` downloads every file in `docs/` to every device.** The DM files and the monsters need their own list, fetched when the DM side is first opened.
+- **`vendor/` is copied into all three versions.** The DM library belongs only in the party version.
+- **`dm.html` shares files with the player side.** Those files expect the player's page. Check what each one touches when it loads before adding it.
+- **An update must not reload the page during a session.** `pwa.js` can do that today, when another window takes the update.
+- **Results of live changes are the one exception to keeping live data out of `S.x`.** They have to be saved in the same write as the HP. Remove each one when the DM has confirmed it, and leave them out of the exported PDF (`makePdf` in `core.js`) and of problem reports.
+- **Wake lock and vibration need a tap first** on some devices.
+- **Names come from other people's devices.** Always put them through `esc()`, or let Preact do it.

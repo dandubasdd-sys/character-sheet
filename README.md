@@ -42,16 +42,22 @@ Keep the repository name. Browsers tie saved characters to the address, so a new
 
 1. Change the files in `src/`.
 2. Add an entry at the top of `src/changes.json`. Players see its text in the update message.
-3. Run `npm ci` once, then `npm run build`. This rebuilds `docs/`. It needs Node, Python 3 and bash.
-4. Commit and push to `main`.
+3. Run `npm ci` once, then `npm run build`. This rebuilds `docs/`. It needs Node 22.19 or newer.
+4. Run `npm test`. It needs sample sheets, which are not included.
+5. Commit and push to `main`. A check before each push stops a release that isn't built, tested or newer.
 
-To undo a release, revert its commit and push. Players get the older version as an update.
+To undo a release, revert its commit, give it a new version number and release that. Players get it as an update.
 
 ## What is in here
 
 - `docs/`: the finished app that GitHub Pages serves
 - `src/`: the app's source
 - `vendor/`: pdf-lib and pdf.js
+- `tools/`: building the app, serving it on your own computer, and the checks before each commit and push
+- `test/`: checks that run the app in a real browser. They need sample sheets, which are not included
+- `design/`: what is planned next, and how it will be built
+- `trial/`: a trial of the live connection between devices
+- `CLAUDE.md`: how the project works, for Claude Code
 - `THIRD-PARTY.txt`: licences of the libraries and typefaces
 
 No character sheet is included. The app reads the rules from the PDF each player opens. MPMB's Character Record Sheet is by Joost Wijnen: [flapkan.com](https://www.flapkan.com/).

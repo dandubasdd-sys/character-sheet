@@ -1,0 +1,90 @@
+# Character Sheet, soon Character Union Manager
+
+A web app that plays a D&D character from the player's own MPMB character sheet PDF. The next step turns it into a shared table: a DM runs fights from a laptop, and players' sheets update live.
+
+- Live app: https://dandubasdd-sys.github.io/character-sheet/ (GitHub Pages serves `docs/` from `main`)
+- Current version: the top entry of `src/changes.json`
+- What to build and why: `design/brief.md`. How: `design/technical-design.md`. In what order, with scope, dates and progress: `design/build-plan.md`. Keep each fact in one of them only; if two disagree, the build plan wins. Read all three before working on the live part.
+- Known problems and ideas: `design/backlog.md`
+- Private notes, names and sample sheets: `CLAUDE.local.md` and `private/`. Neither is in git.
+
+## Rules that always hold
+
+1. **Leave the PDF's own code alone.** The app runs the scripts inside the player's PDF. Improve the app around them, never those scripts.
+2. **Export to the original PDF must keep working.** Anything a player changes has to survive export and opening the PDF again.
+3. **Characters live only on the player's device.** Never add tracking, accounts or uploads.
+4. **This repository is public.** Never commit PDFs, character names, players' names, campaign names, monsters from the owner's story, problem reports, keys or passwords. Tests and pictures use invented names. `tools/guard.mjs` checks every commit against `private/never-public.txt`: add new names there as they come up.
+5. **Never lose a character.** Browser storage is tied to the web address, so the address and the database names stay as they are. Don't raise the version of the `sheet-tracker` database; new data goes in a new database.
+6. **Keep the look.** Ink-framed panels, crimson only for what is selected or urgent, Grenze headings, Alegreya Sans text, light and dark. Buttons on phones are at least 44 px tall. Colour never carries meaning alone.
+7. **Three versions stay in step:** the party version (`docs/`), the Claude version (`out/claude/`) and the offline file (`out/Sheet-tracker.html`). The live part goes only in the party version.
+
+## Commands
+
+```
+npm ci                    once (Node 22.19 or newer), then: npx playwright install chromium. Also switches on the commit and push checks
+npm run build             all three versions
+npm run serve             the party version at http://localhost:8140/character-sheet/
+npm test                  builds, then runs every check, up to three at a time (5 minutes or less)
+npm test -- hit-points    only the checks with that name
+```
+
+Checks need `private/samples/sample-a.pdf` and `sample-b.pdf`, and are skipped without them. Say so if any were skipped. Set `CHROME_PATH` to use an installed Chrome. If a command has a time limit shorter than the full run, run it in the background or run the checks by name.
+
+## How it works
+
+| Part | Where |
+| --- | --- |
+| Shared state `S`, saving `Store` and `Save`, the link to the engine `Eng` | `src/core.js` |
+| Reading and writing the PDF | `src/pdfio.js` |
+| The engine: QuickJS in a worker, running the PDF's scripts | `src/engine-worker.js` |
+| A stand-in for Acrobat that those scripts talk to, and `hpStep` | `src/acro.js` |
+| Damage, healing, effects, numbers with effects, dice | `src/table.js`, `src/effects.js` |
+| Views and buttons (`Views`, `ACT`, `UI.draw`) | `src/play.js`, `src/main.js` |
+| Phone layout | `src/phone.js`, `src/phone.css` |
+| Spells, features, notes, maximum HP, the sheet itself | `spellbook.js`, `features.js`, `notes.js`, `hp.js`, `sheet.js` |
+| Sync in the Claude version only | `src/cloud.js` |
+| Installing, updates, backups in the party version only | `src/pwa.js`, `src/sw.js` |
+| Problem reports, and the record of recent steps | `src/report.js`, `src/log.js` |
+
+- Field values: `val(name)` raw, `txt(name)` as shown, `num(name)`, `on(name)`. Change them with `setF`, `setMany` or `exec`, which run in the engine, redraw and save.
+- What the PDF has no place for lives in `S.x` (conditions, effects `S.x.fx`, concentration `S.x.conc`, own effects, dice rules). It is saved with the character and inside the exported PDF. Never put keys there, and keep live-session data out. The one exception, the results of live changes until the DM has confirmed them, is explained in the build plan.
+- Numbers with effects: `mods(kind, key)`, `acNow()`, `speedNow()`, `hpMax()`, `passive(skill)`.
+- Hit points change only through `hpRun(label, {hit | heal | up | cap | fail | back})`. It works inside the engine in one step and returns what changed, in amounts. `weigh(parts)` works out a hit after resistances without asking or changing anything. `hpBack(result)` is the undo.
+- Saves run one at a time through `Save.now()`. The sheet and `S.x` are taken at the same moment; keep it that way.
+- All files in `src/` share one scope, so a name can be declared only once. The build checks this.
+- A new file needs: a `<script>` line in `src/index.html`, and its name in `JS` in `tools/build.mjs`.
+- `docs/` is built. Never edit it by hand.
+
+## Releasing
+
+Work on the branch `next`. A push to `main` that changes `docs/` reaches the whole party, so `next` merges into `main` only when it is finished, tested, tried by the owner, and he has agreed to the release. A push that leaves `docs/` alone does not reach players.
+
+`tools/guard.mjs` stops a push to `main` if `docs/` isn't what `src/` builds, the version number isn't newer, or the full `npm test` hasn't passed on that exact build. Never go around it with `--no-verify`. Every `git push` also asks the owner first (`.claude/settings.json`): tell him in plain words whether it reaches players.
+
+1. Add an entry at the top of `src/changes.json`. Players read its text, so write it in plain words.
+2. `npm test`. Everything passes, or you say what doesn't and why.
+3. Commit `src/` and `docs/` together, and push `main`. Check that `version.json` on the live site shows the new number.
+4. Update the Claude version: change only the files in `out/claude/` that differ in the artifact named in `CLAUDE.local.md`. It keeps characters in a database, so keep its settings as they are (they are listed there). If this session can't do that, say so.
+5. Give the owner `out/Sheet-tracker.html`.
+
+Push nothing to `main` on the day of a session. To undo a release, see "If a release goes wrong" in the build plan.
+
+## The live part
+
+- Not started in `src/` yet. `trial/` holds a working trial of the riskiest piece: `courier.mjs` (counting and confirming changes), `relay/relay.js` (the Cloudflare service) `faults.mjs` (crashes and lost connections) and `attack.mjs` (strangers, fakes and floods).
+- To run it: `cd trial && npm install`, then `npm run relay` in one terminal and `npm run faults` in another. "8 of 8" means every sheet ended right. `npm run attack` should end with "all 25 held".
+- `npm run taps` in `trial/` shows why the DM screen is drawn differently from the sheet.
+- The steps, and what each must pass, are in `design/build-plan.md`. Work through them in order, each in a new session, the way "How each step is worked" says. Stop after each so the owner can try it, and keep its table of steps up to date.
+- Until release 1 is ready, the live part stays hidden unless the device has unlocked it. The build plan says how.
+- The relay stores nothing about the game. Monster HP, AC and hidden names are never sent to a player's device.
+- The owner sets the host password in Cloudflare himself. Never ask for it, and never ask for a key or a login.
+
+## Lessons already paid for
+
+- Swapping a whole view with `innerHTML` loses a tap if it happens between press and release. The DM screen therefore uses Preact with htm. The player side waits to redraw while a finger is down.
+- Resending everything too eagerly swamped the relay. Resend only when nothing has been confirmed for a while.
+- Some sheets have no maximum HP filled in. Damage must still offer the concentration save.
+- On an iPhone, a home screen app can't see what Safari saved, and removing the app deletes its characters.
+- Safari can clear a website's data after a week without a visit. The DM side warns against it.
+- Take no message from another device on trust: check its kind, shape and size before using it. The first relay passed on fakes of its own messages.
+- When a decision changes, change `design/` in the same commit.
