@@ -1,6 +1,6 @@
 // The whole path: the DM sends hits, heals and temporary HP; each phone decides, applies, answers. Crashes at every step, dead connections, drop-outs, and the relay itself killed and started again halfway.
 // node test/relay-faults.mjs SEED ROUNDS   to try another set of faults
-import WebSocket from "ws"; import { createHash, randomBytes } from "node:crypto"; import * as Q from "../trial/courier.mjs"; import { relay, until, DIAL } from "./relay.mjs"; const R = await relay();
+import WebSocket from "ws"; import { createHash, randomBytes } from "node:crypto"; import { load } from "./src.mjs"; import { relay, until, DIAL } from "./relay.mjs"; const R = await relay(), { Courier: Q } = load(["courier"], ["Courier"]);
 let seed = Number(process.argv[2] || 1); const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, wait = (ms) => new Promise((r) => setTimeout(r, ms)), N = Number(process.argv[3] || 80);
 const U = R.url + "/r/" + randomBytes(16).toString("base64url"), KEYS = Object.fromEntries(["dm", ..."01234567"].map((x) => [x === "dm" ? x : "p" + x, randomBytes(16).toString("hex")])), F = { relay: 0, drop: 0, dead: 0, crash: 0, repeats: 0, early: 0 }; class Crash extends Error {}
 class C { constructor(id) { this.id = id; this.key = KEYS[id]; this.disk = { live: Q.fresh(), sheet: { hp: 60, temp: 0, marks: {} } }; this.gen = 0; this.start(); }
