@@ -2,7 +2,7 @@
 // With RELAY_URL (https://union-test...) and RELAY_PASSWORD set, relay-live and relay-faults use that real one instead. Only ever the test relay
 import { spawn, spawnSync } from "node:child_process"; import { randomBytes } from "node:crypto"; import fs from "node:fs"; import https from "node:https"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { DatabaseSync } from "node:sqlite"; import { fileURLToPath } from "node:url";
 const RELAY = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "relay"), WRANGLER = path.join(RELAY, "node_modules", "wrangler", "bin", "wrangler.js"), WIN = process.platform === "win32";
-export const wait = (ms) => new Promise((r) => setTimeout(r, ms)), LIVE = process.env.RELAY_URL, ORIGIN = LIVE || "http://localhost:8123", DIAL = { origin: ORIGIN, ...(LIVE && { agent: new https.Agent({ proxyEnv: process.env }) }) };
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms)), LIVE = process.env.RELAY_URL, ORIGIN = LIVE || "http://localhost:8123", DIAL = { origin: ORIGIN, ...(/^https/.test(LIVE) && { agent: new https.Agent({ proxyEnv: process.env }) }) };
 export const until = async (f, ms = 4000) => { for (const end = Date.now() + ms; ; ) { const v = f(); if (v || Date.now() > end) return v; await wait(10); } };
 const free = () => new Promise((r) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => r(port)); }); });
 

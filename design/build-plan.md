@@ -7,7 +7,7 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | Damage, undo and saving in today's sheet | Done, version 1.4 |
 | Trial of the relay and of counting changes | Done. The relay and its checks have moved to `relay/` and `test/` |
 | 1a. The relay | Done, and running on Cloudflare |
-| 1b. Cloudflare and real phones | Both relays are deployed. Next: the bare page, then real phones |
+| 1b. Cloudflare and real phones | Both relays are deployed, and the bare page is on the test address. Next: real phones |
 | 1c. Live party | Not started |
 | 1d. One change, all the way there and back | Not started |
 | 2. Turns and monsters | Not started. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
@@ -99,7 +99,7 @@ Its settings, in `relay/wrangler.jsonc` and `relay/wrangler.test.jsonc`:
 
 ### 1b. Cloudflare, then real phones, before any screens
 
-**Where it stands (30 December).** Steps 1 to 5 and 8 are done, through the owner's Cloudflare connector and with his OK. The addresses are `union-relay.character-union.workers.dev` and `union-test.character-union.workers.dev`. On the real test relay, from a server and not yet from a phone:
+**Where it stands (30 December).** Steps 1 to 5, 7 and 8 are done, through the owner's Cloudflare connector and with his OK. The addresses are `union-relay.character-union.workers.dev` and `union-test.character-union.workers.dev`. On the real test relay, from a server and not yet from a phone:
 
 - `test/relay-live.mjs` (joining, a wrong password, removing, deleting, waking after 20 and 70 quiet seconds) held every time. A message took about 40 to 55 ms, and coming back after a drop 0.2 to 0.5 s.
 - `test/relay-faults.mjs` ended 8 of 8 three times, 640 changes each.
@@ -115,7 +115,7 @@ The owner sets the party's password himself, and nobody else sees it. The test r
 6. **Settings**, **Variables and Secrets**, **Add**. Type **Secret**, name `HOST_PASSWORD`, and a password made by his password manager, 20 characters or more. **Deploy**. He gives it to nobody but the other DM.
 7. Now add the `secrets` line from 1a. Never list `HOST_PASSWORD` under `vars` as well: that replaces the secret.
 8. **The test address.** The same again from the same repository: name `union-test`, root directory `relay`, production branch `next`, deploy command `npx wrangler deploy -c wrangler.test.jsonc`, watch paths `relay/*` and `docs/*`, and a different `HOST_PASSWORD`.
-9. **Try real phones now.** Put one bare page on the test address that joins and shows a counter from the Mac. This is the biggest unknown left, so it comes before any screens.
+9. **Try real phones now.** Put one bare page on the test address that joins and shows a counter from the Mac. This is the biggest unknown left, so it comes before any screens. The page is `/phones` on the test address, from `trial/phones/`: `dm.mjs` is the other end and writes down what each phone reports, and `check.mjs` tries the page in a browser on this computer. A phone that has already opened the app there may show the app first, and gets to the page by itself. After the trial, put `relay/wrangler.test.jsonc` back the way its comment says.
 
 **Done when** an Android phone, an iPad and any iPhone he can borrow each keep up with the counter over mobile data, after five minutes locked, after switching from wifi to mobile, and after a new relay version is deployed while they are connected. Write down how long each took to come back. Also look at the relay's own log lines in Cloudflare after a join, a wrong code and a drop-out: none may show a room or a code.
 

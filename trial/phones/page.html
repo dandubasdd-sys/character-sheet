@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Phone test</title>
+<style>
+@font-face { font-family: Grenze; font-weight: 700; src: url(/fonts/grenze-700.woff2) } @font-face { font-family: Alegreya; src: url(/fonts/alegreya-sans-400.woff2) }
+:root { color-scheme: light dark; --ink: #2a2320; --paper: #f7f2e7; --soft: #6d625a; --red: #9b1c2c } @media (prefers-color-scheme: dark) { :root { --ink: #ece4d6; --paper: #1d1a18; --soft: #a89d90; --red: #ec8a94 } }
+* { box-sizing: border-box } body { margin: 0; padding: 20px 16px 40px; background: var(--paper); color: var(--ink); font: 18px/1.4 Alegreya, sans-serif } main { max-width: 460px; margin: auto }
+h1, h2 { font-family: Grenze, serif; line-height: 1.1; margin: 0 } h2 { font-size: 22px; margin-top: 28px } p { margin: 6px 0 } .box { border: 2px solid var(--ink); padding: 14px; margin-top: 14px; text-align: center }
+#n { font: 700 84px/1 Grenze, serif; font-variant-numeric: tabular-nums } #st.bad { color: var(--red); font-weight: bold } .soft, #sub { color: var(--soft) } ul { padding: 0; margin: 8px 0; list-style: none } li { border-top: 1px solid var(--soft); padding: 8px 0 }
+form { display: flex; gap: 8px; margin-top: 14px } input, button { font: inherit; min-height: 44px; border: 2px solid var(--ink); background: transparent; color: inherit; padding: 0 12px; border-radius: 0 } input { flex: 1; min-width: 0; text-transform: uppercase } [hidden] { display: none !important }
+</style></head><body><main>
+<h1>Phone test</h1><p class="soft">Leave this page open. The number should go up once a second.</p>
+<div class="box"><div id="n">–</div><p id="st" role="status">Starting…</p><p id="sub"></p></div>
+<form id="join" hidden><input id="code" aria-label="Join code" placeholder="Join code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Join</button></form>
+<h2>What this device has been through</h2><ul id="log"></ul>
+</main><script>
+"use strict";
+const $ = (id) => document.getElementById(id), KEY = "phones-try", now = () => Date.now(), S = JSON.stringify, secs = (ms) => ms < 60000 ? (ms / 1000).toFixed(1) + " s" : Math.floor(ms / 60000) + " min " + Math.round(ms % 60000 / 1000) + " s";
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, me = load(), save = () => { try { localStorage.setItem(KEY, S(me)); } catch {} };
+const ua = navigator.userAgent, dev = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "Other";
+let ws = null, open = 0, rx = 0, tick = 0, tries = 0, timer = 0, over = 0, hidAt = document.hidden ? now() : 0, wokeAt = 0, hid = 0, started = 0;
+const status = (t, bad) => { $("st").textContent = t; $("st").className = bad ? "bad" : ""; }, say = (m) => { try { if (ws && ws.readyState === 1) ws.send(typeof m === "string" ? m : S(m)); } catch {} };
+const list = () => { $("log").replaceChildren(...(me.log && me.log.length ? me.log : [{ s: "Nothing yet. Lock the device, or switch from wifi to mobile data." }]).map((x) => { const l = document.createElement("li"); l.textContent = (x.at ? new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + "  " : "") + x.s; return l; })); };
+const note = (s, b) => { me.log = [{ at: now(), s }, ...(me.log || [])].slice(0, 40); save(); list(); say({ k: "now", b: { ev: { ...b, s, net: navigator.connection && navigator.connection.type } } }); };
+const drop = () => { clearTimeout(timer); const w = ws; ws = null; open = 0; if (w) { w.onopen = w.onmessage = w.onclose = w.onerror = null; try { w.close(); } catch {} } };                    // an old connection may take a minute to admit it is dead, so nobody waits for it
+const again = (ms) => { drop(); if (over) return; status(tries ? "Reconnecting, try " + (tries + 1) + "…" : "Reconnecting…", 1); timer = setTimeout(go, ms); };
+const stop = (t) => { over = 1; drop(); status(t, 1); $("join").hidden = false; };
+async function go() {
+  drop(); over = 0; $("join").hidden = true; const code = (location.hash.slice(1) || "").toUpperCase(); if (!me.room && !/^[A-HJ-NP-Z2-9]{6}$/.test(code)) return stop("Type the join code.");
+  if (!me.key) { me.key = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join(""); save(); } const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(me.key)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  drop(); started = now(); tries++; const w = ws = new WebSocket(location.origin.replace(/^http/, "ws") + (me.room ? "/r/" + me.room : "/c/" + code)), mine = () => w === ws;
+  w.onopen = () => mine() && say({ k: "hello", v: 1, role: "p", ...(me.room ? { id: me.id, key: me.key } : { key: hash, name: dev, dev }) });
+  w.onmessage = (e) => { if (!mine()) return; rx = now(); if (e.data === "q") return; let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.k === "wait") status("Waiting to be let in…"); if (m.k === "come") { me.room = m.room; me.id = m.id; save(); tries = 0; go(); } if (m.k === "in") { open = 1; tries = 0; status("Connected"); say({ k: "now", b: { dev, ua } }); } if (m.k === "here" && !m.b.includes("dm")) status("Connected, but the counter has stopped", 1); if (m.k === "now" && m.b && Number.isInteger(m.b.c)) count(m.b.c); };
+  w.onclose = (e) => { if (!mine()) return; if (e.code === 4005) { me.room = null; save(); return stop("This test has ended."); } if (e.code === 4001) return stop("Open in another tab."); if (e.code === 4004) return stop("That code has run out."); again(Math.min(5000, 400 * 2 ** Math.min(tries, 4)) * (0.7 + Math.random() * 0.6)); };
+}
+function count(c) {
+  const t = now(), gap = tick ? t - tick : 0; if (gap > 3500) { const away = hid && wokeAt > tick; note(away ? `Locked or in the background for ${secs(hid)}. Back ${secs(t - wokeAt)} after you returned.` : `Lost it for ${secs(gap)}, then it came back by itself.`, { gap, hid: away ? hid : 0, back: away ? t - wokeAt : gap }); if (away) hid = 0; }
+  tick = t; $("n").textContent = c; status("Connected"); say({ k: "now", b: { a: c } });
+}
+const slept = () => { if (!hidAt) hidAt = now(); };
+const woke = () => { if (document.hidden) return; const t = now(); if (hidAt) { hid = t - hidAt; wokeAt = t; hidAt = 0; if (hid > 10000 && t - tick < 2500) { note(`Locked or in the background for ${secs(hid)}. It never lost the connection.`, { gap: 0, hid, back: 0 }); hid = 0; } } if (!over && (me.room || ws) && t - Math.max(rx, started) > 2500) { tries = 0; go(); } };   // don't ask the old connection whether it still works: a new one is quicker
+document.addEventListener("visibilitychange", () => (document.hidden ? slept() : woke())); addEventListener("pagehide", slept); addEventListener("pageshow", woke); addEventListener("online", () => { if (!over && now() - rx > 1500) { tries = 0; go(); } });
+setInterval(() => { const t = now(); $("sub").textContent = tick && t - tick > 2500 ? "Last number " + secs(t - tick) + " ago" : ""; if (document.hidden || over || !ws) return; if (t - Math.max(rx, started) > 5000 && (open || t - started > 5000)) again(0); }, 500);
+$("join").onsubmit = (e) => { e.preventDefault(); me.room = null; location.hash = $("code").value.trim().toUpperCase(); tries = 0; go(); }; addEventListener("hashchange", () => { if (!me.room) go(); });
+list(); go();
+</script></body></html>

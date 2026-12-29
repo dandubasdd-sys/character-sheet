@@ -2,7 +2,8 @@
   // The test address: the app from docs/ and its own relay, together. Cloudflare deploys it from next. See wrangler.jsonc for the notes
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "union-test",
-  "main": "relay.js",
+  // For step 1b: relay.js with one bare page for trying phones. Afterwards this goes back to "relay.js", and "binding", "/phones" and "/sw.js" come out of "assets"
+  "main": "../trial/phones/worker.js",
   "compatibility_date": "2026-12-01",
   "exports": {
     "Room": { "type": "durable-object", "storage": "sqlite" },
@@ -18,8 +19,9 @@
   },
   // "self" is the address this Worker is on
   "vars": { "ALLOW": "self" },
+  "secrets": { "required": ["HOST_PASSWORD"] },
   // Without "html_handling": "none" the app doesn't open offline, because /index.html is redirected
-  "assets": { "directory": "../docs", "html_handling": "none", "not_found_handling": "single-page-application", "run_worker_first": ["/r/*", "/c/*"] },
+  "assets": { "binding": "ASSETS", "directory": "../docs", "html_handling": "none", "not_found_handling": "single-page-application", "run_worker_first": ["/r/*", "/c/*", "/phones", "/sw.js"] },
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "workers_dev": true,
   "preview_urls": false
