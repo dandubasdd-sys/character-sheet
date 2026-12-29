@@ -1,12 +1,14 @@
 // Runs the relay on this computer the way Cloudflare runs it, for the relay checks. Each check gets its own, with an empty storage folder and a made-up host password.
-import { spawn, spawnSync } from "node:child_process"; import { randomBytes } from "node:crypto"; import fs from "node:fs"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { DatabaseSync } from "node:sqlite"; import { fileURLToPath } from "node:url";
+// With RELAY_URL (https://union-test...) and RELAY_PASSWORD set, relay-live and relay-faults use that real one instead. Only ever the test relay
+import { spawn, spawnSync } from "node:child_process"; import { randomBytes } from "node:crypto"; import fs from "node:fs"; import https from "node:https"; import net from "node:net"; import os from "node:os"; import path from "node:path"; import { DatabaseSync } from "node:sqlite"; import { fileURLToPath } from "node:url";
 const RELAY = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "relay"), WRANGLER = path.join(RELAY, "node_modules", "wrangler", "bin", "wrangler.js"), WIN = process.platform === "win32";
-export const wait = (ms) => new Promise((r) => setTimeout(r, ms)), ORIGIN = "http://localhost:8123";
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms)), LIVE = process.env.RELAY_URL, ORIGIN = LIVE || "http://localhost:8123", DIAL = { origin: ORIGIN, ...(LIVE && { agent: new https.Agent({ proxyEnv: process.env }) }) };
 export const until = async (f, ms = 4000) => { for (const end = Date.now() + ms; ; ) { const v = f(); if (v || Date.now() > end) return v; await wait(10); } };
 const free = () => new Promise((r) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => r(port)); }); });
 
 // password: null leaves it unset. allow: null keeps the address list in the settings file
 export async function relay({ config = "wrangler.jsonc", password = randomBytes(24).toString("base64url"), allow = ORIGIN } = {}) {
+  if (LIVE) return { url: LIVE.replace(/^http/, "ws"), web: LIVE, password: process.env.RELAY_PASSWORD, live: true, restart: async () => {} };
   if (!fs.existsSync(WRANGLER)) { console.log("CRASH: the relay's tools are missing. Run npm ci first"); process.exit(1); }
   let port = await free(); const dir = fs.mkdtempSync(path.join(os.tmpdir(), "union-relay-")), vars = [...(password === null ? [] : ["--var", "HOST_PASSWORD:" + password]), ...(allow === null ? [] : ["--var", "ALLOW:" + allow])]; let child, out = "", began = false;
   const start = async (tries = 4) => {

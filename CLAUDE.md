@@ -73,12 +73,13 @@ Push nothing to `main` on the day of a session. To undo a release, see "If a rel
 
 - Not started in `src/` yet. `relay/` is the Cloudflare service, and the comment at the top of `relay/relay.js` lists its messages and its reasons for closing a connection. `trial/courier.mjs` (counting and confirming changes) becomes `src/courier.js` in step 1c.
 - `npm test -- relay` runs its three checks in a simulator of Cloudflare: `relay-attack` (strangers, fakes and floods), `relay-faults` (crashes, lost connections and a relay restart; "8 of 8" means every sheet ended right) and `relay-settings`. `test/relay.mjs` starts the relay for them.
+- `RELAY_URL=https://union-test.character-union.workers.dev RELAY_PASSWORD=... node test/relay-live.mjs` checks the real test relay after a deploy; `relay-faults.mjs` takes the same two. Never point them at the party's relay. The password is in `private/test-relay-password.txt`.
 - Cloudflare deploys `relay/` from `main` for the party and from `next` for the test address, so a push that changes it reaches a live service. For `main`, the push check wants the full `npm test` on that exact relay first. For `next` nothing stops you, so run it yourself.
 - `cd trial && npm install && npm run taps` shows why the DM screen is drawn differently from the sheet.
 - The steps, and what each must pass, are in `design/build-plan.md`. Work through them in order, each in a new session, the way "How each step is worked" says. Stop after each so the owner can try it, and keep its table of steps up to date.
 - Until release 1 is ready, the live part stays hidden unless the device has unlocked it. The build plan says how.
 - The relay stores nothing about the game. Monster HP, AC and hidden names are never sent to a player's device.
-- The owner sets the host password in Cloudflare himself. Never ask for it, and never ask for a key or a login.
+- The owner sets the party relay's host password in Cloudflare himself. Never ask for it, and never ask for a key or a login. Only the test relay's password is known here.
 
 ## Lessons already paid for
 

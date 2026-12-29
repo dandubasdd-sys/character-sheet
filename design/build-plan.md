@@ -6,8 +6,8 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | --- | --- |
 | Damage, undo and saving in today's sheet | Done, version 1.4 |
 | Trial of the relay and of counting changes | Done. The relay and its checks have moved to `relay/` and `test/` |
-| 1a. The relay | Built and checked, not yet on Cloudflare |
-| 1b. Cloudflare and real phones | Next. Needs the owner |
+| 1a. The relay | Done, and running on Cloudflare |
+| 1b. Cloudflare and real phones | Both relays are deployed. Next: the bare page, then real phones |
 | 1c. Live party | Not started |
 | 1d. One change, all the way there and back | Not started |
 | 2. Turns and monsters | Not started. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
@@ -93,13 +93,19 @@ Its settings, in `relay/wrangler.jsonc` and `relay/wrangler.test.jsonc`:
 - The test one also serves the app. With the default `html_handling` the app doesn't open offline, because `/index.html` is redirected. This was tried on 29 December.
 - **Not yet:** `"secrets": { "required": ["HOST_PASSWORD"] }`. It stops a deploy when the secret is missing, so it would also stop the very first one. Add it in 1b, step 7.
 
-**Done when** `npm test` runs the fault and attack tests against `relay/` itself, with new attack checks for the host password, the join code, seats and removal, and all pass. **Passed on 29 December,** on a simulator of Cloudflare and not yet on Cloudflare itself: `relay-attack` (strangers, fakes, floods, everything above), `relay-faults` (crashes, lost connections, and the relay killed halfway) and `relay-settings`.
+**Done when** `npm test` runs the fault and attack tests against `relay/` itself, with new attack checks for the host password, the join code, seats and removal, and all pass. **Passed on 29 December** on a simulator of Cloudflare: `relay-attack` (strangers, fakes, floods, everything above), `relay-faults` (crashes, lost connections, and the relay killed halfway) and `relay-settings`.
 
 **One limit stays.** Whoever finds the relay's address could use up the day's free allowance, and the password can't stop that. Someone who also knows the room's address, such as a removed player, could make reconnecting harder with dozens of connections a second. Sheets and fights then carry on without live updates.
 
 ### 1b. Cloudflare, then real phones, before any screens
 
-He does the clicking himself, signed in to his own account. Check the names on the page as you go, because they change.
+**Where it stands (30 December).** Steps 1 to 5 and 8 are done, through the owner's Cloudflare connector and with his OK. The addresses are `union-relay.character-union.workers.dev` and `union-test.character-union.workers.dev`. On the real test relay, from a server and not yet from a phone:
+
+- `test/relay-live.mjs` (joining, a wrong password, removing, deleting, waking after 20 and 70 quiet seconds) held every time. A message took about 40 to 55 ms, and coming back after a drop 0.2 to 0.5 s.
+- `test/relay-faults.mjs` ended 8 of 8 three times, 640 changes each.
+- 265 of the relay's own log lines held no room, code or name.
+
+The owner sets the party's password himself, and nobody else sees it. The test relay's was made by Claude, with his OK, and is in `private/`. To do it all again by hand, signed in to the account (check the names on the page as you go, because they change):
 
 1. Push `relay/` to `main` and `next`. It doesn't change the app.
 2. **Workers & Pages**, then **Create application**, then GitHub. Give access to the `character-sheet` repository only, and pick it.
