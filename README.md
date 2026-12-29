@@ -54,9 +54,10 @@ To undo a release, revert its commit, give it a new version number and release t
 - `src/`: the app's source
 - `vendor/`: pdf-lib and pdf.js
 - `tools/`: building the app, serving it on your own computer, and the checks before each commit and push
-- `test/`: checks that run the app in a real browser. They need sample sheets, which are not included
+- `test/`: checks that run the app in a real browser, and the relay in a simulator. The app's checks need sample sheets, which are not included
 - `design/`: what is planned next, and how it will be built
-- `trial/`: a trial of the live connection between devices
+- `relay/`: the small service that will pass messages between devices during a session. Not in use yet
+- `trial/`: trials for the live connection between devices
 - `CLAUDE.md`: how the project works, for Claude Code
 - `THIRD-PARTY.txt`: licences of the libraries and typefaces
 

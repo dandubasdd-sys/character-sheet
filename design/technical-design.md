@@ -134,7 +134,7 @@ The answer lists what changed, in amounts, and undo gives those amounts back. Te
 | Player’s device, kept separately | Which campaign each character belongs to, this device’s own key, and messages waiting to go out or be answered | Until they leave the campaign |
 | DM’s laptop | Campaigns, the party list, encounters, your own monsters, the current fight and its last 100 steps, each player’s last known numbers, and messages waiting to go out | Until you delete them |
 | A backup file on the DM’s laptop | Everything in the row above except the keys, offered at the start and end of each session | Until you delete it |
-| Relay | The list of approved devices: a first name and a scrambled copy of each key | Until you remove the device or delete the campaign |
+| Relay | The list of approved devices: a scrambled copy of each key, and no names | Until you remove the device or delete the campaign |
 | GitHub | The app’s files and the free monster data | Public |
 
 Everything new goes in its own database in the browser, apart from the one that holds characters. Work on campaigns can’t damage a character, even on a laptop that holds both.
@@ -304,7 +304,8 @@ The code is the name of a temporary waiting room that only exists while your joi
 | Fake a message from the relay, such as “everyone left” | The relay passes on only three kinds of message between devices, and writes the rest itself |
 | Flood the relay, or send it rubbish | That one connection is closed and nobody else notices. At most ten strangers can wait at once, and nothing about them is saved |
 | Change another player’s sheet | The relay only delivers a player’s messages to the DM |
-| Use up your free limits | Starting a campaign needs a host password, which you set once in Cloudflare and share with any other DM |
+| Run their own campaigns on your relay | Starting one needs a host password, which you set once in Cloudflare and share with any other DM. After ten wrong tries a guesser has to wait |
+| Use up your free limits | Nothing completely. Someone who finds the relay’s address could knock often enough to use up a day’s allowance. Sheets and fights then carry on without live updates |
 | Put code in a character’s name | Names are always shown as plain text, and the page blocks scripts that aren’t part of the app |
 
 ### Privacy
@@ -423,11 +424,11 @@ The practice fight with your friends should find surprises about people, not bug
 | Test | What it proves | Who |
 | --- | --- | --- |
 | Made-up fights through `fight.js` | Thousands of random turns, damage and undos always end with the right numbers | Me |
-| The fault test, on the real relay code | Changes land once and in order while devices crash and drop out | Me; the trial version passes |
+| The fault test, on the real relay code | Changes land once and in order while devices crash and drop out | Me; passes, with the relay restarted halfway |
 | Overlapping changes on one sheet | Two hits, a heal and a typed number at once all count | Me |
 | A whole session with eight browsers | One DM and seven players on copies of the two sample sheets: join, fight, drop out, reload in the middle of a prompt, push through, undo, open a second tab | Me |
 | Secrets | Everything sent to player devices is searched for monster HP, AC, hidden names and gaps in numbering | Me |
-| The attack test, on the real relay code | Strangers, fakes and floods get nowhere, and the party stays connected | Me; the trial version passes all 25 checks |
+| The attack test, on the real relay code | Strangers, fakes and floods get nowhere, and the party stays connected | Me; passes |
 | Taps during updates | No tap is lost on either side while numbers keep changing | Me |
 | The checks that exist today | Sheets, notes, effects and export to the original PDF still work | Me |
 | iPhone and Android engines | Prompts, the join screen and the session bar at phone sizes | Me |
@@ -458,8 +459,8 @@ You also went through the nine assumptions in the brief on 29 December. Eight st
 ### What only you can do
 
 1. **Make a free Cloudflare account.** The free plan is enough. If it ever asks for a payment card, stop and tell me.
-2. **Connect it to GitHub.** In Cloudflare, create an application from GitHub and give it access to the `character-sheet` repository only. You do this twice, once for the party and once for the test address. You’ll get the exact clicks once the relay’s folder is in place.
-3. **Set the host password** in Cloudflare’s settings for the relay. Let a password manager make it, 20 characters or more. Don’t send it to me; you type it once on your laptop.
+2. **Connect it to GitHub.** In Cloudflare, create an application from GitHub and give it access to the `character-sheet` repository only. You do this twice, once for the party and once for the test address. The clicks are in step 1b of the [build plan](build-plan.md).
+3. **Set the host password** in Cloudflare’s settings for the relay. Let a password manager make it, 20 characters or more. Don’t send it to me; you type it on your laptop when you start a campaign or change laptops, and the app doesn’t keep it.
 4. **Line up the practice fight:** three or more friends with their devices, one evening from 4 to 6 January. Book it first; it is the tightest part of the plan.
 5. **Ask your players** which device they’ll use, and whether their sheet opens in the app with HP and AC filled in.
 6. **Use Chrome or Edge on your Mac** for the DM side, not a Safari tab.

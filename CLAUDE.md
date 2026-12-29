@@ -59,7 +59,7 @@ Checks need `private/samples/sample-a.pdf` and `sample-b.pdf`, and are skipped w
 
 Work on the branch `next`. A push to `main` that changes `docs/` reaches the whole party, so `next` merges into `main` only when it is finished, tested, tried by the owner, and he has agreed to the release. A push that leaves `docs/` alone does not reach players.
 
-`tools/guard.mjs` stops a push to `main` if `docs/` isn't what `src/` builds, the version number isn't newer, or the full `npm test` hasn't passed on that exact build. Never go around it with `--no-verify`. Every `git push` also asks the owner first (`.claude/settings.json`): tell him in plain words whether it reaches players.
+`tools/guard.mjs` stops a push to `main` if `docs/` isn't what `src/` builds, the version number isn't newer, or the full `npm test` hasn't passed on that exact build. A push to `main` that changes `relay/` needs that full pass too. Never go around it with `--no-verify`. Every `git push` also asks the owner first (`.claude/settings.json`): tell him in plain words whether it reaches players.
 
 1. Add an entry at the top of `src/changes.json`. Players read its text, so write it in plain words.
 2. `npm test`. Everything passes, or you say what doesn't and why.
@@ -71,9 +71,10 @@ Push nothing to `main` on the day of a session. To undo a release, see "If a rel
 
 ## The live part
 
-- Not started in `src/` yet. `trial/` holds a working trial of the riskiest piece: `courier.mjs` (counting and confirming changes), `relay/relay.js` (the Cloudflare service) `faults.mjs` (crashes and lost connections) and `attack.mjs` (strangers, fakes and floods).
-- To run it: `cd trial && npm install`, then `npm run relay` in one terminal and `npm run faults` in another. "8 of 8" means every sheet ended right. `npm run attack` should end with "all 25 held".
-- `npm run taps` in `trial/` shows why the DM screen is drawn differently from the sheet.
+- Not started in `src/` yet. `relay/` is the Cloudflare service, and the comment at the top of `relay/relay.js` lists its messages and its reasons for closing a connection. `trial/courier.mjs` (counting and confirming changes) becomes `src/courier.js` in step 1c.
+- `npm test -- relay` runs its three checks in a simulator of Cloudflare: `relay-attack` (strangers, fakes and floods), `relay-faults` (crashes, lost connections and a relay restart; "8 of 8" means every sheet ended right) and `relay-settings`. `test/relay.mjs` starts the relay for them.
+- Cloudflare deploys `relay/` from `main` for the party and from `next` for the test address, so a push that changes it reaches a live service. The push check wants the full `npm test` on that exact relay first.
+- `cd trial && npm install && npm run taps` shows why the DM screen is drawn differently from the sheet.
 - The steps, and what each must pass, are in `design/build-plan.md`. Work through them in order, each in a new session, the way "How each step is worked" says. Stop after each so the owner can try it, and keep its table of steps up to date.
 - Until release 1 is ready, the live part stays hidden unless the device has unlocked it. The build plan says how.
 - The relay stores nothing about the game. Monster HP, AC and hidden names are never sent to a player's device.

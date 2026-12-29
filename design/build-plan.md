@@ -5,9 +5,9 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | Step | State |
 | --- | --- |
 | Damage, undo and saving in today's sheet | Done, version 1.4 |
-| Trial of the relay and of counting changes | Done, in `trial/`: faults and attacks both pass |
-| 1a. The relay | Next |
-| 1b. Cloudflare and real phones | Needs the owner |
+| Trial of the relay and of counting changes | Done. The relay and its checks have moved to `relay/` and `test/` |
+| 1a. The relay | Built and checked, not yet on Cloudflare |
+| 1b. Cloudflare and real phones | Next. Needs the owner |
 | 1c. Live party | Not started |
 | 1d. One change, all the way there and back | Not started |
 | 2. Turns and monsters | Not started. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
@@ -53,7 +53,7 @@ The Improved Initiative import joins release 1 only if step 3 is finished by the
 5. **Show evidence:** the commands and their results, and anything that was skipped.
 6. **He tries it at the test address.** Only after he agrees does `next` merge into `main`.
 
-## Two addresses: one for testing, one for the party (proposal)
+## Two addresses: one for testing, one for the party
 
 A phone can't open a page on the Mac's own `localhost`, and installing needs a secure address. Without a test address, every try on a real phone would mean a release to the whole party.
 
@@ -72,26 +72,29 @@ A phone can't open a page on the Mac's own `localhost`, and installing needs a s
 
 ### 1a. The relay, in `relay/`
 
-Start from `trial/relay/relay.js`. It passes the fault test and the attack test, so these are already done: one bad message closes one connection and no other; every message is checked for shape and size; the relay's own messages can't be faked by a player; strangers are limited to ten, receive nothing and leave nothing saved; a flood is cut off; the DM lets in the exact connection he saw. Keep both tests passing. It still lacks:
+Built on 29 December from the trial, and agreed with the owner first. The messages and the reasons for closing a connection are listed at the top of `relay/relay.js`; the app has to speak exactly those.
 
-1. **A host password.** Creating a room, or taking one over with a new DM key, needs `env.HOST_PASSWORD`. Refuse everything if that secret isn't set. Hash both values and compare them with `crypto.subtle.timingSafeEqual`. The password itself is the main defence, so it must be long and random (see 1b). Also limit wrong tries across all rooms, not per room, because a guesser can use a new room each time. Cloudflare's rate limit binding can do that if the free plan has it: check first.
-2. **A waiting room for the join code (proposal).** While the join panel is open, the DM side also connects to `/c/CODE`. A joining device connects there and sends its name and the hash of its new key. When the DM lets it in, the DM side adds that hash to the campaign's own room and tells the device the room's address. When the DM leaves, the code means nothing. Six characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, picked with `crypto.getRandomValues`; if one is taken, pick another.
-3. **Seats.** Rows are seats (party members), each with its current device key. Letting a new device into a seat replaces the old key.
-4. **Removing a device**, which also closes its connection.
-5. **A version number in `hello`,** and a clear refusal when it is too old. The relay goes out before the app, so it must understand both the app players have now and the next one.
-6. **Remove `stat`,** which only the trial needs.
-7. **Allowed addresses** come from the settings file, so `localhost` is allowed only while developing.
+1. **A host password.** Creating a room, or taking one over with a new DM key, needs `env.HOST_PASSWORD`. Without that secret, or with one shorter than 20 characters, everything is refused. The app asks for it only when a campaign is started or moved to another laptop, and doesn't keep it.
+2. **Wrong passwords are counted by the relay itself,** for each internet address and across all rooms: ten, then ten more a minute. Cloudflare's own rate limit is only approximate, and its page doesn't say whether it is free. The count is kept in memory only, so it slows a guesser down. What stops one is the length of the password.
+3. **A waiting room for the join code.** While the join panel is open, the DM side also connects to `/c/CODE`. The room makes the code (six characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`) and a signed pass that opens its waiting room for 12 hours, so the password isn't needed again. A joining device sends its name, the kind of device and the hash of its new key. To let it in, the DM side first sends `seat` to the campaign's room, waits for its answer, then sends `let`. When the DM leaves, the code means nothing. If a code is taken (4009), ask for another.
+4. **Seats.** Rows are seats (party members), each with its current device key and no name. Letting a new device into a seat replaces the old key and closes the old device. A campaign holds 40.
+5. **Leaving, removing and deleting.** A player can leave, the DM can remove a device or delete the whole campaign. Each closes the connections at once, and deleting leaves nothing behind.
+6. **Strangers leave nothing behind.** In the trial, 50 made-up rooms left 50 small databases. Now a room saves nothing until the host password is accepted, and a waiting room never does.
+7. **A version number in `hello`,** and a clear refusal when it is too old. The relay goes out before the app, so it must understand both the app players have now and the next one.
+8. **Allowed addresses** come from `ALLOW` in the settings file. `localhost` is allowed only by the checks.
 
 Its settings, in `relay/wrangler.jsonc` and `relay/wrangler.test.jsonc`:
 
-- Names `union-relay` and `union-test` **(proposal)**.
-- `exports` for the class `Room`, as in the trial. It replaces the older `migrations`, and a deployed Worker can't go back. Don't rename the class later: that needs a planned change, and rolling back past it is blocked.
+- Names `union-relay` and `union-test`. The project in Cloudflare must have the same name.
+- `exports` for the classes `Room`, `Door` and `Tries`. It replaces the older `migrations`, and a deployed Worker can't go back. Don't rename a class later: that needs a planned change, and rolling back past it is blocked.
 - **Logs: only lines the relay writes itself,** with counts and reasons. Keep `invocation_logs` off: those lines hold web addresses, and the address names the room. Never log names, keys, room addresses or messages.
 - `relay/package.json` with its own lock file and an exact `wrangler` version. Cloudflare uses that version to deploy.
-- The test one also serves the app: `"assets": { "directory": "../docs", "html_handling": "none", "not_found_handling": "single-page-application", "run_worker_first": ["/r/*", "/c/*"] }`. With the default `html_handling` the app doesn't open offline, because `/index.html` is redirected. This was tried on 29 December.
+- The test one also serves the app. With the default `html_handling` the app doesn't open offline, because `/index.html` is redirected. This was tried on 29 December.
 - **Not yet:** `"secrets": { "required": ["HOST_PASSWORD"] }`. It stops a deploy when the secret is missing, so it would also stop the very first one. Add it in 1b, step 7.
 
-**Done when** `npm test` runs the fault and attack tests against `relay/` itself, with new attack checks for the host password, the join code, seats and removal, and all pass.
+**Done when** `npm test` runs the fault and attack tests against `relay/` itself, with new attack checks for the host password, the join code, seats and removal, and all pass. **Passed on 29 December,** on a simulator of Cloudflare and not yet on Cloudflare itself: `relay-attack` (strangers, fakes, floods, everything above), `relay-faults` (crashes, lost connections, and the relay killed halfway) and `relay-settings`.
+
+**One limit stays.** Whoever finds the relay's address could use up the day's free allowance, and the password can't stop that. Sheets and fights then carry on without live updates.
 
 ### 1b. Cloudflare, then real phones, before any screens
 
@@ -254,7 +257,7 @@ Checked on 29 December 2026 against Cloudflare's [rules for Durable Objects](htt
 | About 100 messages a minute for each connection | Bursts of 1,000, then 60 a second, once let in | A returning device is sent everything it missed at once |
 | Check a login again every 30 minutes | At every connection, and removal is instant | A check in the middle of a fight could drop a player |
 | Close silent strangers on a timer | Close them when their place is needed | A timer would wake the relay. They receive nothing, and only ten fit |
-| Cloudflare's own test plugin, TypeScript | The two trial tests with real connections, plain JavaScript | They test the whole path, and the project has no TypeScript |
+| Cloudflare's own test plugin, TypeScript | Our own checks with real connections, plain JavaScript | They test the whole path, and the project has no TypeScript |
 | Checks run by GitHub | `tools/guard.mjs` before every commit and push | The full checks need private character sheets |
 
 ## Decisions waiting for the owner
