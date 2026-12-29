@@ -14,9 +14,10 @@
     "@fontsource/alegreya-sans": "5.3.1",
     "@fontsource/grenze": "5.3.1",
     "@jitl/quickjs-singlefile-browser-release-asyncify": "0.32.0",
-    "quickjs-emscripten-core": "0.32.0",
     "esbuild": "0.28.2",
-    "playwright": "1.66.1"
+    "playwright": "1.66.1",
+    "quickjs-emscripten-core": "0.32.0",
+    "ws": "8.23.4"
   },
   "engines": {
     "node": ">=22.19"

@@ -1,0 +1,26 @@
+{
+  // The party's relay. Cloudflare deploys it from main. Its host password is a secret set in Cloudflare, never here.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "union-relay",
+  "main": "relay.js",
+  "compatibility_date": "2026-12-01",
+  // "exports" replaces the older "migrations" list, and a deployed Worker can't go back to that. Don't rename these classes: that needs a planned change
+  "exports": {
+    "Room": { "type": "durable-object", "storage": "sqlite" },
+    "Door": { "type": "durable-object", "storage": "sqlite" },
+    "Tries": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "DOOR", "class_name": "Door" },
+      { "name": "TRIES", "class_name": "Tries" }
+    ]
+  },
+  // The websites whose pages may connect, with a space between them
+  "vars": { "ALLOW": "https://dandubasdd-sys.github.io" },
+  // Only the lines the relay writes itself. The automatic ones hold web addresses, and those name the room
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "workers_dev": true,
+  "preview_urls": false
+}
