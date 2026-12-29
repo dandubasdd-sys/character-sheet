@@ -61,9 +61,9 @@ async function fxAdd(f, mine) {
   f = Object.assign({}, f); if (f.pick) { const r = await Dlg.ask(f.n, "Which ability?", f.pick.concat("Cancel"), { cls: "narrow stackb" }); if (r.b >= f.pick.length) return false; f.adv = ["chk:" + f.pick[r.b].slice(0, 3)]; f.lab = f.pick[r.b]; delete f.pick; }
   if (f.pickr) { const r = await Dlg.ask(f.n, "Which damage type?", f.pickr.map((x) => x[0].toUpperCase() + x.slice(1)).concat("Cancel"), { cls: "narrow stackb" }); if (r.b >= f.pickr.length) return false; f.res = [f.pickr[r.b]]; f.lab = f.pickr[r.b]; delete f.pickr; }
   f.mine = f.conc && mine ? 1 : 0; if (f.mine && S.x.conc && S.x.conc !== f.n) endConc(true); const l = fxOn(), i = l.findIndex((x) => x.n === f.n); if (i >= 0) l.splice(i, 1); const h0 = hpMax(); l.push(f); if (f.mine) S.x.conc = f.n;
-  extras(f.n); if (hpMax() > h0 && h0) await setMany(f.n, [["HP Current", String((val("HP Current") === "" ? num("HP Max") : num("HP Current")) + hpMax() - h0)]]); return true;
+  extras(f.n); if (hpMax() > h0 && h0) await hpRun(f.n, { up: hpMax() - h0, base: num("HP Max") }); return true;
 }
-async function fxEnd(n) { const l = fxOn(), i = l.findIndex((x) => x.n === n); if (i < 0) return; const f = l[i]; l.splice(i, 1); if (f.mine && S.x.conc === n) S.x.conc = ""; extras(n + " ended"); if (fn(f.hp) > 0 && num("HP Current") > hpMax()) await setMany(n + " ended", [["HP Current", String(hpMax())]]); }
+async function fxEnd(n) { const l = fxOn(), i = l.findIndex((x) => x.n === n); if (i < 0) return; const f = l[i]; l.splice(i, 1); if (f.mine && S.x.conc === n) S.x.conc = ""; extras(n + " ended"); if (fn(f.hp) > 0 && num("HP Current") > hpMax()) await hpRun(n + " ended", { cap: hpMax() }); }
 function endConc(quiet) { const c = S.x.conc; S.x.conc = ""; S.x.fx = fxOn().filter((f) => !f.mine); if (!quiet) extras("Ended concentration"); return c; }
 
 // ---------- conditions ----------
@@ -127,22 +127,36 @@ function defenses(type) { // {m: multiplier, why: [], ask: "text of a resistance
   active().forEach((f) => { if ((f.res || []).some((r) => r === "all" || r === type)) { res = true; o.why.push(f.n); } }); if (!rule("conds") && S.x.cond.includes("Petrified")) { res = true; o.why.push("Petrified"); }
   if (res) { o.m = 0.5; o.ask = ""; } if (c[type] === "v") { o.v = 1; o.why.push("vulnerable"); } return o;
 }
+// one change to hit points, done inside the engine (hpStep in acro.js); gives back what it did, in amounts
+const hpRun = async (label, o) => { const r = await Eng.run(label, "hp", Object.assign({ c: "HP Current", t: "HP Temp", max: hpMax(), ds: 1 }, o)); return r && r.hp; };
+const hpBack = (r) => ({ hp: -r.hp, t0: r.t0, t1: r.t1, on: r.on, off: r.off, blank: r.blank });
+// what a hit comes to after defenses. parts: [{n, type, yes: a resistance with a condition applies}]. Asks nothing and changes nothing; ask lists what only the player knows
+function weigh(parts) {
+  const o = { took: 0, raw: 0, why: [], ask: [] };
+  parts.forEach((p) => { const d = defenses(p.type); let x = p.n, half = d.m === 0.5; o.raw += p.n; if (d.ask) { if (p.yes === undefined) o.ask.push([p, d.ask]); else if (p.yes) { half = true; o.why.push("resistance"); } } if (d.m === 0) x = 0; else { if (half) x = Math.floor(x / 2); if (d.v) x *= 2; } o.why.push(...d.why); o.took += x; });
+  o.why = [...new Set(o.why)]; return o;
+}
 async function hurt(n, type) {
-  const d = defenses(type), nm = type ? (DMG.find((t) => t[0] === type) || ["", ""])[1].toLowerCase() + " " : ""; let took = n, res = d.m === 0.5;
-  if (d.ask) { const r = await Dlg.ask("Does your resistance apply?", "Your sheet lists: " + d.ask, ["Yes, take half", "No, take all", "Cancel"], { cls: "narrow stackb" }); if (r.b === 2) return; if (r.b === 0) { res = true; d.why.push("resistance"); } }
-  if (d.m === 0) took = 0; else { if (res) took = Math.floor(took / 2); if (d.v) took *= 2; }
-  const t = num("HP Temp"), cur = val("HP Current") === "" ? hpMax() : num("HP Current"), a = Math.min(t, took), now = Math.max(0, cur - (took - a)), none = !hpMax() && val("HP Current") === "", was = [["HP Temp", val("HP Temp")], ["HP Current", val("HP Current")]], x0 = JSON.stringify([S.x.conc, S.x.fx]);
-  if (took) await setMany("Took " + took + " " + nm + "damage", [["HP Temp", t - a || ""]].concat(none ? [] : [["HP Current", String(now)]]));
-  let msg = "Took " + took + " " + nm + "damage" + (took !== n ? " instead of " + n + " (" + [...new Set(d.why)].join(", ") + ")" : "") + ".", acts = [["Undo", async () => { const [c, f] = JSON.parse(x0); S.x.conc = c; S.x.fx = f || []; await setMany("Undid damage", was); }]];
-  if (none) { msg = "Took " + took + " " + nm + "damage, but the sheet has no hit points to take it from."; acts = [["Set maximum", () => ACT.hpmax()]]; }
-  if (now === 0 && took && !none) { msg += " Down at 0 hit points."; if (S.x.conc) msg += " Concentration on " + endConc(true) + " ends."; extras("Down at 0"); }
-  else if (S.x.conc && took && rule("conc")) { const dc = Math.min(n24() ? 30 : 1e9, Math.max(10, Math.floor(took / 2))); msg += " Concentration on " + S.x.conc + ": Con save" + concTxt() + ", DC " + dc + "."; acts.unshift(["Roll save", () => concSave(dc)]); }
+  const parts = [{ n, type }], id = S.id, nm = type ? (DMG.find((t) => t[0] === type) || ["", ""])[1].toLowerCase() + " " : ""; let w = weigh(parts);
+  for (const [p, t] of w.ask) { const r = await Dlg.ask("Does your resistance apply?", "Your sheet lists: " + t, ["Yes, take half", "No, take all", "Cancel"], { cls: "narrow stackb" }); if (r.b === 2) return; p.yes = r.b === 0; } if (w.ask.length) w = weigh(parts);
+  const took = w.took, what = "Took " + took + " " + nm + "damage"; let r = took ? await hpRun(what, { hit: took }) : null, msg = what + (took !== n ? " instead of " + n + " (" + w.why.join(", ") + ")" : ""), lost = ""; if (took && !r) return;
+  if (!r) return toast(msg + ".");
+  const conc = S.x.conc, fx = fxOn().filter((f) => f.mine), back = [hpBack(r)], acts = [["Undo", async () => {
+    if (S.id !== id) return; if (lost && !S.x.conc) { S.x.conc = lost; fx.forEach((f) => { if (!fxOn().some((x) => x.n === f.n)) fxOn().push(f); }); } while (back.length) await hpRun("Undid damage", { back: back.pop() });
+  }]];
+  if (r.none) acts[0] = ["Set maximum", () => ACT.hpmax()];
+  const died = (d) => (d ? " That is the third failed death save." : ""); msg += r.none ? ", but the sheet has no hit points to take it from." : r.h0 || !r.rest ? "." : r.dies || r.fail ? " at 0 hit points." : ".";
+  if (r.dies) msg += r.h0 ? " Down at 0, and the damage left over is as much as your maximum hit points, which kills outright." : " That is as much as your maximum hit points, which kills outright.";
+  else if (r.fail) { msg += " One failed death save." + died(r.dead); if (!r.dead) acts.unshift(["Critical hit", async () => { const c = await hpRun("Critical hit at 0 hit points", { fail: 1 }); if (!c) return; back.push(hpBack(c)); toast("A critical hit is two failed death saves." + died(c.dead), [acts[acts.length - 1]]); }]); }
+  else if (r.h0 && !r.h1) msg += " Down at 0 hit points.";
+  if (!r.h1 && !r.none && conc) { lost = endConc(true); msg += " Concentration on " + lost + " ends."; extras("Down at 0"); }
+  else if (conc && rule("conc")) { const dc = Math.min(n24() ? 30 : 1e9, Math.max(10, Math.floor(took / 2))); msg += " Concentration on " + conc + ": Con save" + concTxt() + ", DC " + dc + "."; acts.unshift(["Roll save", () => concSave(dc)]); }
   toast(msg, acts);
 }
 // what the save to keep concentration adds, when that differs from an ordinary Constitution save
 function concTxt() { const m = mods("save", "Con", { conc: 1 }), o = mods("save", "Con"); if (m.fail || (m.add.length === o.add.length && m.net === o.net)) return ""; return " " + dstr(fv([num("Con ST Mod")].concat(m.add.map((x) => x[1])).map((v) => (/^-/.test(String(v)) ? v : "+" + v)).join(""))) + (m.net > 0 ? " with advantage" : m.net < 0 ? " with disadvantage" : ""); }
 function concSave(dc) { const r = rollD20("save", "Con", txt("Con ST Mod"), "Concentration save", { conc: 1 }); if (!r) return; if (!dc) return toast("Rolled " + r.v + " to keep " + S.x.conc + ". You need 10, or half the damage if that is higher.", "Lost it", () => toast("Lost concentration on " + endConc() + ".")); if (r.v >= dc) toast("Kept concentration on " + S.x.conc + " (" + r.v + " against DC " + dc + ")."); else { const c = endConc(); toast("Lost concentration on " + c + " (" + r.v + " against DC " + dc + ")."); } }
-async function heal(n) { const mx = hpMax(), cur = val("HP Current") === "" ? mx : num("HP Current"), was = [["HP Current", val("HP Current")]], ds = cur === 0 ? [1, 2, 3].flatMap((i) => [["Death Save Success" + i, false], ["Death Save Fail" + i, false]]) : [], to = Math.min(mx || 9999, cur + n); await setMany("Healed " + n, [["HP Current", String(to)]].concat(ds)); toast("Healed " + (to - cur) + ".", "Undo", () => setMany("Undid healing", was)); }
+async function heal(n) { const id = S.id, r = await hpRun("Healed " + n, { heal: n }); if (r) toast("Healed " + r.hp + ".", "Undo", () => { if (S.id === id) hpRun("Undid healing", { back: hpBack(r) }); }); }
 
 // ---------- dice ----------
 const Dice = { log: pref.get("rolls", []), mode: 0,

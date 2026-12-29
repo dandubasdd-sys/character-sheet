@@ -86,11 +86,13 @@ const Save = {
   t: 0, label: "", state: "saved",
   soon(label) { if (!S.id) return; this.label = label || this.label; this.show("saving"); clearTimeout(this.t); this.t = setTimeout(() => this.now(), 700); },
   show(s) { this.state = s; const e = $("#savestate"), cl = Cloud.status(), bad = s === "failed" || (Store.db === false && !cl); $("#bmore").classList.toggle("bad", bad || !!(cl && cl[1])); if (s === "saved") Pre.soon(); if (bad && this.told !== s) { this.told = s; toast(s === "failed" ? "Your last change was not saved here. Export the PDF to keep it." : "This browser does not keep files here. Export the PDF before you close the page."); } if (e) e.className = bad ? "bad" : cl ? cl[1] : ""; if (e) e.textContent = cl && !bad ? (s === "saving" ? "Saving…" : cl[0]) : s === "saving" ? "Saving…" : s === "failed" ? "Not saved. Export the PDF to keep your changes." : Store.db === false ? "Not kept after closing. Export the PDF." : "Saved in this browser"; },
-  async now() {
-    clearTimeout(this.t); if (!S.id || !S.ready) return; const id = S.id;
+  // one save at a time, in order, so an older one can never land on top of a newer one
+  now() { clearTimeout(this.t); return (this.line = (this.line || Promise.resolve()).then(() => this.write())); },
+  async write() {
+    if (!S.id || !S.ready) return; const id = S.id;
     try {
-      const delta = await Eng.raw("delta"); if (id !== S.id) return; await keepBig(id, delta);
-      const x1 = JSON.parse(JSON.stringify(S.x)), sig = delta + JSON.stringify(x1), c = S.rec.c; if (S.sig === null) S.sig = c && c.rev && !S.back ? sig : ""; const same = sig === S.sig; S.sig = sig; S.back = false;
+      const delta = await Eng.raw("delta"); if (id !== S.id) return; const x1 = JSON.parse(JSON.stringify(S.x)); await keepBig(id, delta); if (id !== S.id) return; // the sheet and what the app adds to it are taken at the same moment
+      const sig = delta + JSON.stringify(x1), c = S.rec.c; if (S.sig === null) S.sig = c && c.rev && !S.back ? sig : ""; const same = sig === S.sig; S.sig = sig; S.back = false;
       if (same) { this.show("saved"); Cloud.check(); return; } // nothing changed since it was last saved
       S.rec.delta = delta; S.rec.x = x1; S.rec.name = txt("PC Name") || "Unnamed character"; S.rec.sub = [txt("Race"), txt("Class and Levels")].filter(Boolean).join(", "); if (this.label !== "Opened") S.rec.t = Date.now(); if (c) c.n++; else S.rec.c = { rev: "", n: 1, p: 0 };
       await Store.put("chars", id, S.rec); Cloud.soon(id);

@@ -64,7 +64,7 @@ function fxMake(old, back) {
 // a changed effect that is already on the character changes there too
 function fxSwap(a, f) {
   if (!a) return; const n = a.n, me = f.conc ? (a.conc ? a.mine : 1) : 0; if (a.mine && S.x.conc === n) S.x.conc = ""; if (me) { if (S.x.conc) endConc(true); S.x.conc = f.n; }
-  const l = fxOn(), i = l.indexOf(a); if (i >= 0) l[i] = Object.assign({}, f, { own: 1, mine: me }); if (val("HP Current") !== "" && num("HP Current") > hpMax()) setF("HP Current", String(hpMax()));
+  const l = fxOn(), i = l.indexOf(a); if (i >= 0) l[i] = Object.assign({}, f, { own: 1, mine: me }); if (val("HP Current") !== "" && num("HP Current") > hpMax()) hpRun(f.n, { cap: hpMax() });
 }
 
 // ---------- what is on the character ----------
