@@ -100,7 +100,7 @@ const Save = {
       if (last && last.label === lab && Date.now() - last.t < 90000) { last.delta = delta; last.t = Date.now(); last.x = x1; } else h.push({ t: Date.now(), label: lab, delta, x: x1 });
       for (let i; h.length > 30 && (i = h.findIndex((s, i) => i && !s.keep)) > 0; ) h.splice(i, 1); // the oldest go first. keep: a point from the start of a session, which stays
       await Store.put("snaps", id, h); this.show("saved"); return true;
-    } catch (e) { console.error(e); if (id === S.id) S.sig = ""; this.show("failed"); return false; } // what was not saved is not to be taken for saved the next time
+    } catch (e) { if (e && e.again) return false; console.error(e); if (id === S.id) S.sig = ""; this.show("failed"); return false; } // what was not saved is not to be taken for saved the next time
   }
 };
 // Very long values (imported source books) are kept once, not in every saved point.
