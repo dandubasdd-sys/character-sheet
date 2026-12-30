@@ -5,7 +5,7 @@ const { html, render } = htmPreact, HALF_DAY = 432e5;
 const G = {
   me: Live.key(), posts: {}, last: {}, sending: false,   ready: false, camps: [], id: "", seats: {}, line: null, st: "", over: null, here: new Set(), door: null, closing: false, code: "", asking: false, knocks: [], pick: {}, wait: {}, open: "", form: "", bad: "", host: "", job: "", note: "", ask: null, reg: null, update: "", t: 0, late: {}, todo: Promise.resolve(),
   get c() { return this.camps.find((x) => x.id === this.id) || null; }, get live() { return !!(this.c && this.c.on); },
-  draw() { if (!this.t) this.t = setTimeout(() => { this.t = 0; try { render(html`<${App} />`, document.getElementById("dm")); } catch (e) { return B.rescue(e); } Log.up = true; }, 30); },
+  draw() { if (!this.t) this.t = setTimeout(() => { this.t = 0; try { render(html`<${App} />`, document.getElementById("dm")); } catch (e) { return B.rescue(e); } Log.up = true; Awake.want(B.on && B.f.st === "on" && Date.now() - Awake.used < 36e5); }, 30); }, // the screen stays on during a fight, but not for a computer that was left alone for an hour
   say(s) { this.note = s; clearTimeout(this.nt); this.nt = setTimeout(() => { this.note = ""; this.draw(); }, 9000); this.draw(); },
 
   // ---------- what is kept on this computer ----------

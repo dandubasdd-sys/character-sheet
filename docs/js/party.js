@@ -8,7 +8,7 @@ const Party = {
     const id = S.id; if (!Live.on() || !Live.relay || !id) return this.stop(); if (this.id === id && this.line && !this.over) { this.sent = ""; this.soon(); this.tk.back(); return this.draw(); }
     this.stop(); this.id = id; const mine = (this.begun = (async () => { const l = await Union.get("link", id).catch(() => null); if (this.id !== id || !Live.on()) return false; this.link = l || null; if (l) await this.claim(); return this.id === id && !!l && this.link === l; })()); if (await mine) { this.pile = Date.now(); this.connect(); this.tk.back(); this.fresh(); } this.draw();
   },
-  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Turns.f = null; Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null, free: false }); this.draw(); },
+  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Turns.f = null; Turns.knew = false; Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null, free: false }); this.draw(); },
   // The newest window with this character holds its place. Only that one may take changes and answer them, and it is checked in every write
   // since: when the connection was begun that the relay has just let in. If another window has taken the place after that, this news is old, and that window stays
   async claim(since) {
@@ -183,7 +183,7 @@ const Party = {
   box: (h, x) => '<div class="fr">' + (x ? '<button type="button" class="bare lx" data-la="shut" aria-label="Look at the sheet first">' + ICO('<path d="M6 6l12 12M18 6 6 18"/>') + "</button>" : "") + h + "</div>",
   // pt: when this prompt slid in. A finger that was already on its way down can't have been aiming for it, so that tap doesn't count
   put(e, h, id, o) {
-    if ((h === this.ask0 && (!id || id === this.pid)) || this.waitFor("ask", () => this.prompt())) return; const same = id === this.pid; if (id && id !== this.pid) { Turns.close(); this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } const t = $("#lamt", e), v = t && same ? t.value : "", f = t && same && document.activeElement === t;
+    if ((h === this.ask0 && (!id || id === this.pid)) || this.waitFor("ask", () => this.prompt())) return; const same = id === this.pid; if (id && id !== this.pid) { Turns.close(); if (o) Turns.shake(o); this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } const t = $("#lamt", e), v = t && same ? t.value : "", f = t && same && document.activeElement === t;
     this.at = o || null; e.innerHTML = this.ask0 = h; e.hidden = !h; e.classList.toggle("up", !!$("#lamt", e)); document.body.classList.toggle("lask", !!h); const u = $("#lamt", e); if (u) { u.value = v; if (f || (!u.dataset.calm && !(t && same))) u.focus(); }
   },
   async answer(k) {
@@ -206,7 +206,7 @@ const Party = {
 
   // ---------- the bar ----------
   bar() {
-    const e = $("#sess"); if (!e) return; const w = this.busy(); if (w !== this.held) { this.held = w; Pwa.show(); if (Pwa.wait) Pwa.draw(); } const l = this.link, o = this.over, // an update waits from the moment a session starts until it ends
+    const e = $("#sess"); if (!e) return; const w = this.busy(); Awake.want(w && !!Turns.f && Date.now() - (this.link.t || 0) < this.AWAY); if (w !== this.held) { this.held = w; Pwa.show(); if (Pwa.wait) Pwa.draw(); } const l = this.link, o = this.over, // an update waits from the moment a session starts until it ends
       b = (k, t, c) => '<button type="button" class="' + (c || "") + '" data-pt="' + k + '">' + t + "</button>", say = (t, s, btns, bad) => '<div class="' + (bad ? "bad" : "") + '"><span><b>' + t + "</b>" + (s ? "<small>" + s + "</small>" : "") + "</span>" + (btns || "") + "</div>"; let h = "";
     if (S.ready && S.id === this.id && Live.on()) {
       if (o && o[0] === 4005 && l) h = say("Your DM's game doesn't know this device", "They may still be setting it up, or have removed this device. Your character is still yours.", b("here", "Try again", "main") + b("ok", "Forget it"), 1); else if (o && o[0] === 4005) h = say(o[1] === "another device has this seat" ? "This character now plays from another device" : o[1] === "campaign deleted" ? "Your DM deleted this campaign" : "Your DM removed this device from the campaign", "Your character is still here, and still yours.", b("join", "Join again") + b("ok", "OK"), 1);

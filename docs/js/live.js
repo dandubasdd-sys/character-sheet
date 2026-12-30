@@ -69,6 +69,19 @@ const Union = {
   all(st, p) { return this.tx(st, "readonly", (o) => o.getAll(p === undefined ? undefined : this.under(p))); }
 };
 
+// ---------- the screen ----------
+// A locked phone hears nothing, so during a fight the device is asked to keep its screen on. It lets go by itself whenever the page is hidden, and some devices only agree right after a tap, so it is asked again then.
+// can: false if this device has no such thing, or said no even after a tap, as when its battery is nearly empty. used: when somebody last touched it
+const Awake = {
+  on: false, lock: null, busy: false, no: false, used: Date.now(), get can() { return !!navigator.wakeLock && !this.no; },
+  want(v) { if (this.on !== !!v) { this.on = !!v; this.look(); } },
+  async look(tap) {
+    if (!this.on) { const l = this.lock; this.lock = null; if (l) l.release().catch(() => {}); return; } if (this.lock || this.busy || document.hidden || !navigator.wakeLock) return; this.busy = true;
+    try { const l = await navigator.wakeLock.request("screen"); this.no = false; if (!this.on) l.release().catch(() => {}); else { this.lock = l; l.addEventListener("release", () => { if (this.lock === l) this.lock = null; }); } } catch (e) { if (tap && !document.hidden) this.no = true; } finally { this.busy = false; }
+  }
+};
+document.addEventListener("visibilitychange", () => Awake.look()); for (const k of ["pointerup", "keyup"]) addEventListener(k, () => { Awake.used = Date.now(); Awake.look(true); }, true);
+
 // ---------- the connection ----------
 // One place in a room, or at a join code. It gets itself back after anything: a locked phone, a change of network, a relay that starts again. An old connection may take a minute to admit it is dead, so nobody waits for it: a new one is quicker.
 //   o.url, o.hello() → the first message, o.heard(m) → every message, o.told(state, code, why)
