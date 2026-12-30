@@ -227,6 +227,8 @@ This is where a mistake would hurt most, because it writes to real characters. S
 - Locking the phone in the middle of a prompt, closing the app, and answering just as the DM pushes it through each end with the right HP on both screens.
 - "Before the session" puts a sheet back exactly, and the exported PDF opens.
 
+At the real test address on 30 December, with the DM and both players in browsers on the Mac: a hit, half, two hits while locked, push, take back, one amount to two players and the copy before the session all held (17 of 17), also with the records step 1c had left. A hit showed on the other device after about 0.3 s, and the answer came back after 0.1 to 0.2 s.
+
 **The owner can try:** a pretend fight with his phone and tablet as two players, and Improved Initiative for the monsters. This is what 8 January looks like if nothing else is finished.
 
 ## Step 2: turns and monsters
