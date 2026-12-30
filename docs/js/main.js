@@ -1,6 +1,6 @@
 /* main.js: page shell, navigation and events. */
 "use strict";
-const BUILD_ID = "Build: 1.4-97f3501890";
+const BUILD_ID = "Build: 1.4-dbaf8e5d7f";
 const UI = {
   t: 0,
   loading(p, s) { const l = $("#load"); if (p === null) { l.hidden = true; return; } l.hidden = false; $("#lbar").style.width = Math.round(p * 100) + "%"; $("#ltxt").textContent = s || ""; },
@@ -59,7 +59,7 @@ const ACT = {
   hurt: () => { const a = $("#amt"), t = $("#dty"), n = Math.floor(Number(a.value)); if (!(n > 0)) return a.focus(); const k = t ? t.value : ""; a.value = ""; if (t) t.value = ""; return hurt(n, k); }, heal: () => { const a = $("#amt"), n = Math.floor(Number(a.value)); if (!(n > 0)) return a.focus(); a.value = ""; return heal(n); }, temp: () => { const a = $("#amt"), n = Math.floor(Number(a.value)); if (!(n >= 0) || a.value === "") return a.focus(); a.value = ""; return setMany("Temporary hit points", [["HP Temp", n || ""]]); },
   death: async () => { const r = rollD20("death", "", 0, "Death save"); if (r.hi) { await heal(1); return toast("Natural 20: back up with 1 hit point."); } const k = r.v >= 10 ? "Success" : "Fail", l = []; let c = r.lo ? 2 : 1; for (let i = 1; i <= 3 && c; i++) if (!on("Death Save " + k + i)) { l.push(["Death Save " + k + i, true]); c--; } if (l.length) await setMany("Death save", l); if (on("Death Save Fail3")) toast("Three failures."); else if (on("Death Save Success3")) toast("Stable at 0 hit points."); },
   slot: (d) => useSlot(Number(d.l), Number(d.d)), lim: (d) => { const n = "Limited Feature Used " + d.i, m = num("Limited Feature Max Usages " + d.i); return setF(n, String(Math.max(0, Math.min(m, num(n) + Number(d.d))) || "")); }, hd: (d) => { const n = "HD" + d.i + " Used"; return setF(n, String(Math.max(0, Math.min(num("HD" + d.i + " Level"), num(n) + Number(d.d))) || "")); },
-  cond: (d) => { const i = S.x.cond.indexOf(d.c); if (i < 0) S.x.cond.push(d.c); else S.x.cond.splice(i, 1); if (i < 0 && /Incapacitated|Paralyzed|Petrified|Stunned|Unconscious/.test(d.c) && S.x.conc) { toast("Concentration on " + endConc(true) + " ended."); } extras("Conditions"); }, exh: (d) => { S.x.exh = Math.max(0, Math.min(6, S.x.exh + Number(d.d))); extras("Exhaustion"); }, conc: () => endConc(),
+  cond: (d) => { const o = condSet(d.c, !S.x.cond.includes(d.c)); if (o.lost) toast("Concentration on " + o.lost + " ended."); extras("Conditions"); }, exh: (d) => { S.x.exh = Math.max(0, Math.min(6, S.x.exh + Number(d.d))); extras("Exhaustion"); }, conc: () => endConc(),
   prep: (d) => click(d.n), cast: (d) => cast(d.id), spo: (d) => { if (SF.open[d.id]) delete SF.open[d.id]; else SF.open[d.id] = true; UI.draw(); }, spm: (d) => spellMgr(d.k, d.sec, d.q), spv: (d) => { SF.show = d.v; UI.draw(); },
   go: (d) => { if (d.ed && !S.edit) UI.edit(true); UI.go(d.v); const e = d.s && document.getElementById(d.s); e && e.scrollIntoView({ block: "start" }); }, page: (d) => { Sheet.page = Number(d.i); Sheet.close(); if (d.v && S.view !== d.v) { UI.go(d.v); return scrollTo(0, 0); } UI.draw(); }, zoom: (d) => { const k = Ph.on ? 1.6 : 1.25; Sheet.zoomTo(d.d === "0" ? 0 : Sheet.scale() * (Number(d.d) > 0 ? k : 1 / k)); },
   tool: (d) => { const t = S.tools.find((x) => x.name === d.n); if (!t) return; if (t.name === "AbilityScoresButton") return ACT.scores(); return exec(plain(t.tip.split("\n")[0]) || t.label, t.exec); },
