@@ -224,7 +224,7 @@ Turn order, damage and timers live in one file that has no screen code in it. Te
 
 **Undo is a copy, not a calculation.** The fight as it was before each action is kept for 100 steps, about 1 MB for a big fight. Undo puts the last copy back. The first version had every action work out its own reverse, which is a new chance for a mistake with every feature added.
 
-Players’ sheets are the exception, because they aren’t part of that record. So each step also remembers which changes it sent to whom. Undo puts the copy back and sends an undo for each of those, saved together, and the button says all of it first: “Undo: 12 to Wren, 6 to Goblin 2”. Something sent to players alone is a step too. A change that was already taken back another way comes off its step, so nothing is given back twice. If a step had reached a sheet and no session is running, nothing is undone and the page says so.
+Players’ sheets are the exception, because they aren’t part of that record. So each step also remembers which changes it sent to whom. Undo puts the copy back and sends an undo for each of those, saved together, and the button says all of it first: “Undo: 12 to Wren, 6 to Goblin 2”. Something sent to players alone is a step too. A change that was already taken back another way comes off its step, so nothing is given back twice. If a player joined again before answering, nobody can know whether the old device took the hit, so the page asks you to look at their hit points instead of telling you to correct them. If a step had reached a sheet and no session is running, nothing is undone and the page says so.
 
 | Action | What it does |
 | --- | --- |
@@ -241,6 +241,8 @@ The fight is saved to your laptop after every action. If the page reloads or the
 The sheet redraws a whole view at a time. That is fine for one person, but your screen gets updates from seven others while you click. In a stress test with ten updates a second, that way lost all 60 of 60 taps, because the button was replaced between press and release.
 
 So the DM screens use [Preact](https://preactjs.com) with a small add-on called htm. Together they are 5 KB compressed, free to use, need no build step, and only change what is different. The same test counted 60 of 60. The player side keeps its current drawing code.
+
+**What arrives must not catch a click or a key that was meant for something else.** A martial check pushes the fight down when it appears, and lets it move up again when it is answered. So a click in the first half second after one appears doesn’t count, and neither does the second half of a double click on an answer. If a field goes away while you type in it, the rest of the word doesn’t run the shortcut keys.
 
 ### One DM screen at a time
 
@@ -281,15 +283,15 @@ An ally’s word is worked out on your laptop: Unhurt, Hurt, Bloodied at half HP
 3. At exactly 1 HP the answer is already filled in as **“One rat”**.
 4. Your answer goes to that one device, and the relay keeps no copy.
 
-A check never touches a sheet. Like the question for initiative, it is in no list and not in “While you were away”. Each player can have one open, and asking again replaces it. A check on something hidden, gone or in another fight gets the same “no answer” as one on nothing at all, so it can’t be used to look for hidden monsters. Checks are kept beside the fight and not in the copies for Undo, so an answered one doesn’t come back.
+A check never touches a sheet. Like the question for initiative, it is in no list and not in “While you were away”. Each player can have one open. Asking again replaces it in the same place, and what you had started to type stays. If you have scrolled down, the bar at the top says that a check waits. The answer never pushes aside a hit the player is working out. A check on something hidden, gone or in another fight gets the same “no answer” as one on nothing at all, so it can’t be used to look for hidden monsters. Checks are kept beside the fight and not in the copies for Undo, so an answered one doesn’t come back.
 
 ### Fights set up ahead
 
-**Keep it for later** puts a fight away with its monsters and without the party. The party is added when it is opened, so it matches who is there that night.
+**Keep it for later** puts a fight away with its monsters and without the party. The party is added when it is opened, so it matches who is there that night. A fight holds 60. If a very big one doesn’t fit together with the party, the page says who was left out.
 
 ### The backup file
 
-A text file with one campaign: its name, the party’s names and last numbers, every fight, and your own monsters. It holds no keys, so whoever finds it can’t get into the game. Unanswered changes, open questions and the steps for Undo are left out, because a player may have answered after the file was saved, and sending again would count a hit twice.
+A text file with one campaign: its name, the party’s names and last numbers, every fight, and your own monsters. It holds no keys, so whoever finds it can’t get into the game. Players who have left the campaign aren’t in it. Unanswered changes, open questions and the steps for Undo are left out, because a player may have answered after the file was saved, and sending again would count a hit twice.
 
 Opening one always makes a new campaign and changes nothing that is there. The file is treated like a message from a stranger: every part is checked for its kind, shape and size, and what can’t be read is left out and counted. Each player then leaves the old campaign on their device, joins with a code, and you let them in to their old place.
 
