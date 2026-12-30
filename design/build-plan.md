@@ -10,7 +10,7 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the practice fight |
 | 1c. Live party | **Done.** The owner tried it at the test address on 30 December, with an Android phone and a Windows PC as players and his Mac as the DM, and every step worked. Not yet released |
 | 1d. One change, all the way there and back | Built on 30 December, and all 39 checks pass, including the fault test with the real `hpRun` on both sample sheets. A second look found ten faults; all are fixed and have a check. It also held at the test address (17 of 17). **The owner has not tried it yet, and no real phone has.** On 30 December he chose to go on with step 2 first. Try it before the practice fight. Not yet released |
-| 2. Turns and monsters | Being planned since 30 December. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
+| 2. Turns and monsters | Being built. The plan was agreed with the owner on 30 December. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
 | 3. Checks, undo and the practice fight | Not started |
 
 ## What has to be ready for 8 January
@@ -239,6 +239,8 @@ At the real test address on 30 December, with the DM and both players in browser
 - **The credit the free rules require.** Add the exact statement from the legal page of SRD 5.2.1 to `THIRD-PARTY.txt` and to an About line in the app, and no other credit to Wizards. Copy it from the document itself, linked from [dndbeyond.com/srd](https://www.dndbeyond.com/srd).
 - **Simple entries** for players without a sheet or who are absent: a name, AC, HP and initiative, filled from their last numbers if there are any. They come with the turn order, because they are only needed in a fight.
 - The initiative prompt, and the session bar with whose turn it is, "You're next" and **End turn**.
+- **Undo inside the fight** comes here, because a mistyped amount on a monster needs it: monsters, turns, conditions and the order, back by copies. In step 3 it also reaches players' sheets. Until then **Take it back** does that.
+- **A fight doesn't need a session or the internet.** Without them, players' entries show their last numbers.
 - **Copy the fight as text:** one button, always there. Everyone in order with HP, conditions and the round, ready to paste into notes or type into Improved Initiative. If the app itself is what broke, a backup file that only the app can open is no help.
 
 **Messages (proposal).** Everything in the left column travels through the courier, so it arrives once and in order.
@@ -335,6 +337,8 @@ Checked on 29 December 2026 against Cloudflare's [rules for Durable Objects](htt
 | The Claude version during these ten days | Stays at 1.4 until after 8 January, except for anything that could lose data |
 | "Before the session" | Yes, for the last three sessions |
 | One amount to several players at once | Yes, in step 1d, built last |
+| A monster at 0 HP | Players see nothing until the DM presses a button. Until then its turn still comes round, because a skipped turn would give it away. After that it reads "Down" and is skipped |
+| Whose turn it is, for monsters | Players always read "The DM is up", whichever monster acts, so nothing gives a hidden one away. The names stay in the turn order |
 
 Nothing is waiting for him.
 

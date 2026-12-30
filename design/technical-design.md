@@ -259,7 +259,7 @@ The laptop builds a separate, smaller copy of the fight for players. It is made 
 | Field | Players | Monsters | Allies |
 | --- | --- | --- | --- |
 | Name and place in the order | Yes | Yes, unless hidden | Yes |
-| HP and conditions | Exact | Never | A rough word for HP; conditions by name |
+| HP and conditions | Exact | Never, only “Down” once you say so | A rough word for HP; conditions by name |
 | Initiative number, AC, stat block, notes | No | Never | Never |
 
 At 0 HP other players see **Down**, not the death save count.
@@ -268,8 +268,10 @@ An ally’s word is worked out on your laptop: Unhurt, Hurt, Bloodied at half HP
 
 **Hidden monsters can give themselves away** in ways a list of fields doesn’t catch. These are handled too:
 
-- Numbering: players would notice Goblin 1, 2 and 4. Players see numbers given out as each one appears.
-- Turns: while a hidden one acts, players see “The DM is up”, which they also see for some ordinary turns if you want.
+- Numbering: players would notice Goblin 1, 2 and 4. So a monster gets its number when it is first shown, on both screens, and until then yours says “hidden”.
+- Turns: players read “The DM is up” on every monster’s turn, hidden or not (decided 30 December). The names are still in the turn order.
+- Falling: a monster at 0 HP looks the same to players, and keeps its place, until you press **Tell the players it’s down** (decided 30 December).
+- Timing: players’ copy goes out only when something in it has changed, so damage to a monster sends nothing.
 - Damage: a hit from someone hidden arrives as “Something hits you”.
 
 ### Martial check
