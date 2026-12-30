@@ -8,7 +8,7 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | Trial of the relay and of counting changes | Done. The relay and its checks have moved to `relay/` and `test/` |
 | 1a. The relay | Done, and running on Cloudflare |
 | 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the practice fight |
-| 1c. Live party | Built, passing its checks, and at the test address since 30 December. **Waiting for the owner to try it** on two real devices |
+| 1c. Live party | **Done.** The owner tried it at the test address on 30 December, with an Android phone and a Windows PC as players and his Mac as the DM, and every step worked. Not yet released |
 | 1d. One change, all the way there and back | Not started |
 | 2. Turns and monsters | Not started. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
 | 3. Checks, undo and the practice fight | Not started |
@@ -147,6 +147,8 @@ The owner sets the party's password himself, and nobody else sees it. The test r
 WebKit on a Mac is not an iPad: it can't be locked or put on mobile data here. It was tried once by hand, with Playwright 1.55 outside the project, because the project's own Playwright can't open a WebKit page on macOS 14. `ENGINE=webkit` picks it.
 
 At the real test address on 30 December, with the DM and both players in browsers on the Mac: joining, both tiles, wifi off and on, a reload of the DM's page and deleting all held (12 of 12). A knock showed after 0.3 s and a change on a sheet after 0.15 to 0.2 s. `test/relay-live.mjs` held 10 of 10, with a middle time of 24 ms for a message there and back.
+
+The owner's own try, the same day: joining with the code, damage showing on the Mac over wifi and over mobile data, five minutes locked, closing and reopening the app, and wifi off and on. He reported that all of it worked. Nobody timed it, and no iPad or iPhone took part.
 
 - `src/courier.js`: the counting and confirming of changes, from the trial, with checks on everything it is given. No network, no screen. It is wired to real changes in 1d.
 - `src/live.js`: connect, prove who you are, reconnect, send and receive. Used by both sides.
