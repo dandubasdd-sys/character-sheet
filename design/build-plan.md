@@ -9,8 +9,8 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | 1a. The relay | Done, and running on Cloudflare |
 | 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the practice fight |
 | 1c. Live party | **Done.** The owner tried it at the test address on 30 December, with an Android phone and a Windows PC as players and his Mac as the DM, and every step worked. Not yet released |
-| 1d. One change, all the way there and back | Built on 30 December, and all 39 checks pass, including the fault test with the real `hpRun` on both sample sheets. A second look found ten faults; all are fixed and have a check. **The owner has not tried it yet.** Not yet released |
-| 2. Turns and monsters | Not started. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
+| 1d. One change, all the way there and back | Built on 30 December, and all 39 checks pass, including the fault test with the real `hpRun` on both sample sheets. A second look found ten faults; all are fixed and have a check. It also held at the test address (17 of 17). **The owner has not tried it yet, and no real phone has.** On 30 December he chose to go on with step 2 first. Try it before the practice fight. Not yet released |
+| 2. Turns and monsters | Being planned since 30 December. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
 | 3. Checks, undo and the practice fight | Not started |
 
 ## What has to be ready for 8 January
