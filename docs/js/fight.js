@@ -1,13 +1,13 @@
 /* fight.js: only on the DM's page. The rules of a fight: who acts when, what damage does to a monster, what is hidden, and what players may know. No screen, no network, no clock and no dice: whoever calls it hands over ids and rolls.
    Every action takes a fight and gives back the next one, or null if there is nothing to do. The one it was given is never changed.
-   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, n: how many steps, past: the last ones, for Undo: {n, w: what it did, in words, s: the fight before it, to: what it sent to players' sheets, seat → {id: the change, w: in words}}}
+   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, checks: the martial checks that wait for the DM: [{id: the message, seat, on: the monster, m: its name as the player saw it, d: the die, pb}], n: how many steps, past: the last ones, for Undo: {n, w: what it did, in words, s: the fight before it, to: what it sent to players' sheets, seat → {id: the change, w: in words}}}
    Everyone in it, x:  {id, k: "p" a player with a sheet, "s" a simple entry, "m" a monster, "a" an ally; name, no: its number, let: its letter while it is hidden, hid, ini, bon, dex, acted: the last round it had a turn in, late: the round it came in the middle of, until it has a number, ask: the question for a player's initiative}
      players: seat, and nothing else, because their numbers live on their sheet. The others: hp, max, temp, ac, cond, note, def: {r, i, v} (resists, immune, vulnerable), b: which stat block, out: players know it is down, word: the DM's own word for an ally */
 "use strict";
 const Fight = {
   PAST: 100, MOST: 60, CORE: ["st", "round", "turn", "list", "nos", "lets"],
   fresh: (o) => ({ id: o.id, camp: o.camp, name: o.name || "Fight", t: o.t, st: "set", round: 0, turn: "", how: o.how || "type", list: [], nos: {}, lets: {}, blocks: {}, n: 0, past: [] }),
-  sound: (f) => !!f && typeof f === "object" && typeof f.id === "string" && ["set", "on", "over"].includes(f.st) && Number.isInteger(f.round) && typeof f.turn === "string" && Array.isArray(f.list) && f.list.every((x) => x && typeof x.id === "string" && typeof x.name === "string" && ["p", "s", "m", "a"].includes(x.k)) && !!f.nos && !!f.lets && !!f.blocks && Array.isArray(f.past) && f.past.every((p) => p && typeof p.s === "string"),
+  sound: (f) => !!f && typeof f === "object" && typeof f.id === "string" && ["set", "on", "over"].includes(f.st) && Number.isInteger(f.round) && typeof f.turn === "string" && Array.isArray(f.list) && f.list.every((x) => x && typeof x.id === "string" && typeof x.name === "string" && ["p", "s", "m", "a"].includes(x.k)) && (f.checks === undefined || (Array.isArray(f.checks) && f.checks.every((c) => c && typeof c.id === "string" && typeof c.on === "string"))) && !!f.nos && !!f.lets && !!f.blocks && Array.isArray(f.past) && f.past.every((p) => p && typeof p.s === "string"),
   core(f) { return Object.fromEntries(this.CORE.map((k) => [k, f[k]])); },
   now: (f) => (f && f.list.find((x) => x.id === f.turn)) || null, party: (x) => x.k === "p" || x.k === "s",
 
@@ -64,7 +64,7 @@ const Fight = {
       const x = f.list.find((y) => y.id === a.id); if (!x) return ""; const was = JSON.stringify(x), w = Fight.label(f, x); if (a.name && a.name !== x.name) { x.name = a.name; if (!Fight.party(x)) { delete x.no; delete x.let; Fight.give(f, x); } } if (x.k !== "p") { if (Number.isInteger(a.max) && a.max > 0) x.max = a.max; if (Number.isInteger(a.hp)) x.hp = Math.max(0, a.hp); x.hp = Math.min(x.hp, x.max); if (Number.isInteger(a.temp)) x.temp = Math.max(0, a.temp); if (a.ac !== undefined) x.ac = a.ac; Fight.up(f, x); }
       for (const k of ["note", "word"]) if (a[k] !== undefined) { if (a[k]) x[k] = a[k]; else delete x[k]; } return JSON.stringify(x) === was ? "" : w + " changed"; },
     name(f, a) { if (!a.name || a.name === f.name) return ""; f.name = a.name; return "Name changed"; },
-    over(f) { if (f.st === "over") return ""; f.st = "over"; for (const x of f.list) delete x.ask; return "The fight is over"; }, again(f) { if (f.st !== "over") return ""; f.st = f.round ? "on" : "set"; return "The fight goes on"; }
+    over(f) { if (f.st === "over") return ""; f.st = "over"; delete f.checks; for (const x of f.list) delete x.ask; return "The fight is over"; }, again(f) { if (f.st !== "over") return ""; f.st = f.round ? "on" : "set"; return "The fight goes on"; }
   },
   // While a fight is being set up there is nothing to undo: everything can simply be changed. From the start on, each step keeps the fight as it was before it
   act(f, a) {
@@ -93,6 +93,11 @@ const Fight = {
   },
   // A player ends their turn. It says which fight and round it means, so one that comes late or twice does nothing
   endturn(f, seat, b) { const x = this.now(f); return x && f.st === "on" && x.k === "p" && x.seat === seat && f.id === b.f && f.round === b.r ? this.act(f, { t: "next", w: x.name + " ended their turn" }) : null; },
+
+  // ---------- martial checks ----------
+  // A player sizes up a monster they can see: a free d20 and their proficiency bonus, at any time. It waits beside the fight, where Undo doesn't reach. A new one from the same player takes the place of the last. null: there is no such monster for them to see
+  check(f, seat, b, id) { const x = f && f.st === "on" && f.id === b.f && f.list.find((y) => y.id === b.on); return !x || x.k !== "m" || x.hid || x.out ? null : { ...f, n: f.n + 1, checks: (f.checks || []).filter((c) => c.seat !== seat).concat({ id, seat, on: x.id, m: this.label(f, x), d: b.d, pb: b.pb }) }; },
+  answered(f, id) { const l = f.checks || []; return l.some((c) => c.id === id) ? { ...f, n: f.n + 1, checks: l.filter((c) => c.id !== id) } : null; },
 
   // ---------- what players may know ----------
   // This is the only place that makes the players' copy, and it is made from what is allowed, not by taking secrets out. who(seat): a player's live numbers.

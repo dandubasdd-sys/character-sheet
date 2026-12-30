@@ -2,7 +2,8 @@
    The rule that keeps a sheet right: the hit points and the note that change 41 is done are saved in the same write, and only after that does the answer go out. If the app is closed before that write, the change is still waiting; if it is closed after it, the note is there and only the answer is left to send. */
 "use strict";
 const Post = {
-  KEEP: 40, LIST: 30, ORDERS: ["push", "undo"], // KEEP: notes in a sheet of what it has taken. LIST: changes the DM's side remembers for one player. Fewer, so that whatever is still listed can be taken back
+  KEEP: 40, LIST: 30, ORDERS: ["push", "undo"], ASIDE: ["init", "say"], FIGHT: ["rolled", "endturn", "check"], // ASIDE: what the DM sends that never touches the sheet
+  // KEEP: notes in a sheet of what it has taken. LIST: changes the DM's side remembers for one player. Fewer, so that whatever is still listed can be taken back
   // ---------- the DM's side ----------
   // One record for each player, r: {c: the courier's record, l: [{id, b: what was sent, t: when, a: the answer, z: what became of it if it was undone, p, u: the DM has asked to push it through or take it back, ask: the player asks for that, lost: see moved}]}. These change the record they are given; whoever calls them saves it before anything is sent
   fresh: () => ({ c: Courier.fresh(), l: [] }), sound: (r) => !!r && Courier.sound(r.c) && Array.isArray(r.l) && r.l.every((x) => x && typeof x.id === "string" && !!x.b),
@@ -14,8 +15,8 @@ const Post = {
   order(r, to, id, t) { const x = r.l.find((y) => y.id === id); if (!x || x.z || x.u || x.lost || (t === "push" && (x.a || x.p)) || !Courier.put(r.c, to, Live.order({ t, re: id }))) return ""; x[t === "push" ? "p" : "u"] = 1; delete x.ask; return id; },
   // This player has joined again, from a new device or after leaving. What the old device had received but not answered is not on the new one, so the DM is told and can send it again
   moved(r, to) { const out = Courier.waiting(r.c, to).map((m) => r.c.e + "-" + m.n); for (const x of r.l) { delete x.p; delete x.u; if (!x.a && !x.z && !out.includes(x.id)) x.lost = 1; } },
-  // something arrived from a player: "new", "again", "early" or "bad", as Courier.take says. turn(b): what belongs to the fight and not to a change
-  heard(r, m, turn) { const k = Courier.take(r.c, m); if (k !== "new") return k; const b = Live.answer(r.c.inbox.pop().b); if (b && (b.t === "rolled" || b.t === "endturn")) { if (turn) turn(b); return k; } const x = b && r.l.find((y) => y.id === b.re); if (x) { delete b.re; delete x.lost; if (b.t === "please") x.ask = 1; else if (this.UNDONE.includes(b.how)) { x.z = b; delete x.ask; delete x.u; } else { x.a = b; delete x.z; } } return k; },
+  // something arrived from a player: "new", "again", "early" or "bad", as Courier.take says. turn(b, id): what belongs to the fight and not to a change, and its name
+  heard(r, m, turn) { const k = Courier.take(r.c, m); if (k !== "new") return k; const b = Live.answer(r.c.inbox.pop().b); if (b && this.FIGHT.includes(b.t)) { if (turn) turn(b, m.e + "-" + m.n); return k; } const x = b && r.l.find((y) => y.id === b.re); if (x) { delete b.re; delete x.lost; if (b.t === "please") x.ask = 1; else if (this.UNDONE.includes(b.how)) { x.z = b; delete x.ask; delete x.u; } else { x.a = b; delete x.z; } } return k; },
   UNDONE: ["back", "own", "drop", "gone"],
   // where a change is: "way" (their device doesn't have it yet), "wait" (it does, and they haven't answered), "done", "undone" or "lost". did: what the player's numbers say is already in the sheet
   where(r, to, x, did) { return x.z ? "undone" : x.a ? "done" : (did || []).includes(x.id) ? "in" : x.lost ? "lost" : Courier.waiting(r.c, to).some((m) => r.c.e + "-" + m.n === x.id) ? "way" : "wait"; }
@@ -35,8 +36,9 @@ class Taker {
   constructor(h) { this.h = h; this.line = Promise.resolve(); this.last = 0; this.n = 0; }
   queue(f) { const p = this.line.then(f); this.line = p.catch((e) => { this.h.oops(e); }); return p.catch(() => false); }
   get inbox() { const l = this.h.link(); return l && l.q ? l.q.inbox : []; } // what has arrived and isn't dealt with, oldest first
-  get waits() { const D = this.h.done(); return D ? this.inbox.filter((i) => !Post.ORDERS.includes(i.b.t) && i.b.t !== "init" && !D.some((n) => n.id === i.id)) : []; } // waiting for the player. One that is in the sheet already only waits for its save
+  get waits() { const D = this.h.done(); return D ? this.inbox.filter((i) => !Post.ORDERS.includes(i.b.t) && !Post.ASIDE.includes(i.b.t) && !D.some((n) => n.id === i.id)) : []; } // waiting for the player. One that is in the sheet already only waits for its save
   get asks() { return this.inbox.filter((i) => i.b.t === "init"); } // the DM asks for initiative. That never touches the sheet
+  get says() { return this.inbox.filter((i) => i.b.t === "say"); } // the answer to a martial check
   // a message from the DM: "do" is a change, "ok" confirms what was sent from here
   arrive(m) {
     return this.queue(async () => {
@@ -66,7 +68,7 @@ class Taker {
   own(id) { return this.queue(async () => { if (!(await this.h.edit(() => false)) || !(await this.settle())) return false; const n = this.h.done().find((x) => x.id === id), y = !!n && !!n.st && (await this.undo(n, "own")); this.h.shown(); return y; }); }
   please(id) { return this.say({ t: "please", re: id }); }
   say(b) { return this.queue(() => this.clear([], b)); } // something for the DM that answers nothing
-  reply(id, b) { return this.queue(async () => { const y = this.asks.some((x) => x.id === id) && (await this.clear([id], b)); this.h.shown(); return y; }); } // the answer to a question, once
+  reply(id, b) { return this.queue(async () => { const y = this.asks.concat(this.says).some((x) => x.id === id) && (await this.clear([id], b)); this.h.shown(); return y; }); } // the answer to a question, once, or an answer that has been read
   back() { return this.queue(async () => { await this.settle(); this.flush(); this.h.shown(); }); } // when the character is opened, and after every new connection
   // the player's answer to a change. True once it is in the sheet and saved
   take(id, how) { return this.queue(async () => { if (!(await this.h.edit(() => false))) return false; const i = this.waits.find((x) => x.id === id), y = !!i && (await this.apply(i, how)); this.h.shown(); return y; }); }

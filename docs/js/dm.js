@@ -48,7 +48,7 @@ const G = {
   nudge() { if (this.live && this.st === "up") for (const id of this.here) if (this.posts[id] && Courier.waiting(this.posts[id].c, id).length && Date.now() - (this.last[id] || 0) > 4000) this.flush(id); },
   async arrived(m) {
     const id = m.from; if (typeof id !== "string" || !Object.prototype.hasOwnProperty.call(this.seats, id)) return; if (m.k === "ok") { await this.post(id, (r) => Courier.ok(r.c, m)); this.last[id] = Date.now(); return; }
-    let k = "", g = null, un = []; const out = await this.record([id], (r) => { k = Post.heard(r, m, (b) => { g = B.heard(id, b); }); un = r.l.filter((x) => x.z).map((x) => x.id); return k === "new" && undefined; }, () => (g = (B.f && un.length && Fight.taken(g || B.f, un)) || g)), r = out && out[id]; /* un: what they undid themselves comes off its step in the fight */ if (r && g) { B.f = g; B.tell(); } if (r && (k === "new" || k === "again")) this.line.send(Courier.answer(r.c, id));
+    let k = "", g = null, un = [], late = false; const out = await this.record([id], (r) => { k = Post.heard(r, m, (b, n) => { g = B.heard(id, b, n); if (b.t === "check" && !g) late = !!Post.tell(r, id, { t: "say", re: n, no: true }); }); un = r.l.filter((x) => x.z).map((x) => x.id); return k === "new" && undefined; }, () => (g = (B.f && un.length && Fight.taken(g || B.f, un)) || g)), r = out && out[id]; /* un: what they undid themselves comes off its step in the fight */ if (r && g) { B.f = g; B.tell(); } if (r && (k === "new" || k === "again")) this.line.send(Courier.answer(r.c, id)); if (r && late) this.flush(id);
   },
 
   // ---------- the connection ----------

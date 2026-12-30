@@ -133,7 +133,7 @@ const Party = {
   now() {
     if (!this.tk || !S.ready || S.id !== this.id || !Live.on() || this.over) return null; const D = (S.x.live || []).filter((n) => n.st), see = D.find((n) => n.see); if (see) return { k: "see", id: "see " + see.id, n: see };
     const c = D.find((n) => n.c && n.c.dc && n.c.on === S.x.conc); if (c) return { k: "conc", id: "conc " + c.id, n: c };
-    const q = this.asked(); if (q && Turns.shut !== q.id) return { k: "init", id: q.id, i: q };
+    const q = this.asked(); if (q && Turns.shut !== q.id) return { k: "init", id: q.id, i: q }; const a = this.tk.says[0]; if (a) return { k: "say", id: a.id, i: a };
     const w = this.waits(), i = w[0]; if (w.length < 2 && Date.now() - this.pile > 4000) this.pile = 0; return !i ? null : this.pile && w.length > 1 && !this.typing ? { k: "list", id: "list " + w.map((i) => i.id).join(), l: w } : { k: "ask", id: i.id, i };
   },
   // the DM asks for initiative. Once it is closed, to look at the sheet first, it keeps only its line in the bar, so a hit that comes meanwhile isn't held up
@@ -142,11 +142,11 @@ const Party = {
   pile: 0, hid: 0, at: null,
   awake() { if (document.hidden) this.hid = Date.now(); else if (this.hid) { if (Date.now() - this.hid > 3000) { this.pile = Date.now(); this.draw(); } this.hid = 0; } },
   // is what is on the screen still to be answered?
-  open(o) { if (!o || !S.ready || S.id !== this.id || this.over) return false; const n = o.n; return o.k === "init" ? this.tk.asks.some((i) => i.id === o.id) : o.k === "see" ? !!n.see && !!n.st : o.k === "conc" ? !!(n.st && n.c && n.c.dc && n.c.on === S.x.conc) : (o.l || [o.i]).some((i) => this.waits().some((w) => w.id === i.id)); },
+  open(o) { if (!o || !S.ready || S.id !== this.id || this.over) return false; const n = o.n; return o.k === "init" || o.k === "say" ? this.tk.asks.concat(this.tk.says).some((i) => i.id === o.id) : o.k === "see" ? !!n.see && !!n.st : o.k === "conc" ? !!(n.st && n.c && n.c.dc && n.c.on === S.x.conc) : (o.l || [o.i]).some((i) => this.waits().some((w) => w.id === i.id)); },
   // drawn at once, and again as soon as the engine has said where it leaves the hit points. It lies under any dialog that is open
   async prompt() {
     const e = $("#lask"); if (!e) return; const n = ++this.pn, o = this.now(); if (!o || this.shut === o.id) { if (!o) this.shut = ""; this.pid = ""; return this.put(e, ""); }
-    if (o.k === "init") return this.put(e, Turns.ask(), o.id, o); if (o.k !== "ask") return o.k === "list" ? this.pileAsk(e, o, n) : this.put(e, o.k === "see" ? this.seen(o.n) : this.concAsk(o.n), o.id, o); const y = 200 - (Date.now() - o.i.t); if (y > 0 && this.pid !== o.id) { clearTimeout(this.pw); this.pw = setTimeout(() => this.prompt(), y); return this.put(e, ""); } // a change that is taken back at once doesn't flash up
+    if (o.k === "init") return this.put(e, Turns.ask(), o.id, o); if (o.k === "say") { Turns.out = null; return this.put(e, Turns.said(o.i.b), o.id, o); } if (o.k !== "ask") return o.k === "list" ? this.pileAsk(e, o, n) : this.put(e, o.k === "see" ? this.seen(o.n) : this.concAsk(o.n), o.id, o); const y = 200 - (Date.now() - o.i.t); if (y > 0 && this.pid !== o.id) { clearTimeout(this.pw); this.pw = setTimeout(() => this.prompt(), y); return this.put(e, ""); } // a change that is taken back at once doesn't flash up
     if (this.pid !== o.id) { this.yes = {}; this.typing = false; } const b = o.i.b; if (b.t === "cond" || b.t === "uncond") return this.put(e, this.condAsk(b), o.id, o);
     const hit = b.t === "hit", w = !hit ? { took: b.n } : this.sum(b, { k: "take", yes: this.yes }), h = hit ? this.sum(b, { k: "half", yes: this.yes }) : w, key = JSON.stringify([o.id, w.took, h.took, val("HP Current"), val("HP Temp"), hpMax()]), draw = () => { const s = this.key === key ? this.to : null; this.put(e, hit ? this.hitAsk(o.i, w, h, s) : this.gainAsk(b, s), o.id, o); }; draw(); if (this.key === key) return;
     let r = null; try { r = await hpSee([hit ? { hit: w.took, ...(b.crit ? { crit: 1 } : {}) } : b.t === "heal" ? { heal: b.n } : { temp: b.n }]); } catch (x) { return; } if (n !== this.pn) return; this.key = key; this.to = r[0]; draw();
@@ -188,7 +188,7 @@ const Party = {
   },
   async answer(k) {
     const o = this.at; if (!this.open(o) || this.going) return; const n = o.n; // what was on the screen when it was tapped, even if something else has arrived since
-    if (o.k === "init") { if (k !== "shut") return Turns.answer(k, o); Turns.shut = o.id; return this.draw(); } if (k === "shut") { this.shut = o.id; return this.draw(); } if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
+    if (o.k === "init") { if (k !== "shut") return Turns.answer(k, o); Turns.shut = o.id; return this.draw(); } if (o.k === "say") { this.going = o.id; this.prompt(); try { await this.tk.reply(o.id); } finally { this.going = ""; this.draw(); } return; } if (k === "shut") { this.shut = o.id; return this.draw(); } if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
     if (k === "fine" || k === "please") { delete n.see; if (k === "please") { this.tk.please(n.id); toast("Asked. Your DM sees it, and decides."); } return extras("Answered your DM"); }
     if (k === "each") { this.pile = 0; return this.draw(); } if (k === "all") { this.going = o.id; this.prompt(); try { await this.acceptAll(o.l); } finally { this.going = ""; this.draw(); } return; }
     if (o.k === "conc") { const c = n.c, fx = fxOn().filter((f) => f.mine); let held = k === "kept"; if (k === "roll") { held = concSave(c.dc); if (held === undefined) return; } if (!held) { c.lost = c.on; c.fx = fx; if (k === "lost") toast("Lost concentration on " + endConc(true) + "."); } delete c.dc; return extras(held ? "Kept concentration" : "Lost concentration"); }
