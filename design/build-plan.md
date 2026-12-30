@@ -8,7 +8,7 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | Trial of the relay and of counting changes | Done. The relay and its checks have moved to `relay/` and `test/` |
 | 1a. The relay | Done, and running on Cloudflare |
 | 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the practice fight |
-| 1c. Live party | Not started |
+| 1c. Live party | Built on `next` and passing its checks. **Waiting for the owner to try it** on two real devices |
 | 1d. One change, all the way there and back | Not started |
 | 2. Turns and monsters | Not started. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
 | 3. Checks, undo and the practice fight | Not started |
@@ -33,13 +33,13 @@ Never start a step to save the date while the one before it still has a known fa
 | Live party view, with a tap for more on each player | Read-only whole sheet, inventory and gold (2) |
 | Simple entries for players without a sheet or who are absent, filled from their last numbers if there are any | Companions (2) |
 | Monsters from the 2024 free rules; your own with name, AC and HP, the rest optional | Other books, the full monster form, 2014 rules (2) |
-| Setting up a fight ahead of time and starting it later **(proposal)** | Waves, difficulty, loot, copying fights (2) |
+| Setting up a fight ahead of time and starting it later (agreed 30 December) | Waves, difficulty, loot, copying fights (2) |
 | Initiative: players type their die; monsters once per type, once each, or fixed | |
 | Turn order, End turn, You're next, hidden monsters, allies | What you have left this turn, timers and the other reminders (2) |
 | Damage, healing, temporary HP and conditions to players, confirmed or pushed through | Saves against several targets: until then, ask aloud and send damage; players have **Half** (2) |
 | Damage, healing and conditions on monsters | Legendary actions and recharge as dots; their text is in the stat block (2) |
 | Martial check and "one rat" | Shared roll log and secret rolls (2) |
-| Undo, reconnecting, the list of what happened while away | Players healing or buffing each other from their device: until then the DM sends it **(proposal: 2)** |
+| Undo, reconnecting, the list of what happened while away | Players healing or buffing each other from their device: until then the DM sends it (2, agreed 30 December) |
 | A backup file at the start and end of a session, and **Copy the fight as text** at any time | A backup file that keeps itself up to date (2). Session log, fun stats, loot, XP, handouts, NPCs, secrets (3) |
 
 The Improved Initiative import joins release 1 only if step 3 is finished by the phone test, around 4 January.
@@ -66,7 +66,7 @@ A phone can't open a page on the Mac's own `localhost`, and installing needs a s
 
 - The app picks its relay by the address it was opened from. On the test address it shows a **Test copy** label all the time, so nobody keeps a real character there.
 - Both addresses go into `connect-src` in `tools/build.mjs`, for the party version only. The built files stay the same for both.
-- **The live part still ships switched off** until release 1, because sheet fixes may go out before then. **Unlock (proposal):** tap the version line under "This app" in Settings five times. Keep it in `localStorage`, and let five more taps lock it again. On the test address it is always on.
+- **The live part still ships switched off** until release 1, because sheet fixes may go out before then. **Unlock (agreed 30 December):** tap the version line under "This app" in Settings five times. It is kept in `localStorage`, and five more taps lock it again. On the test address it is always on.
 
 ## Step 1: join, live party and the first changes
 
@@ -133,13 +133,26 @@ The owner sets the party's password himself, and nobody else sees it. The test r
 
 ### 1c. Live party
 
-- `src/courier.js`: from `trial/courier.mjs`. Pure functions, no network, no screen.
+**Where it stands (30 December).** Built on `next`, hidden unless unlocked. Everything below passes on this computer, in a simulator of Cloudflare. **Two real devices, one of them on mobile data, are the owner's to try.** Coming back took, on the Mac, with both sample sheets:
+
+| What happened | Back after, in Chrome's engine | In WebKit, the engine of iPads and iPhones |
+| --- | --- | --- |
+| A phone locked, its connection lost | 0.2 s | not possible to imitate |
+| Wifi off and on | 1.3 s | 0.6 s |
+| The app closed and opened again, once the sheet was ready | 0.2 s | 1.0 s |
+| The relay started again | 0.9 s | 2.2 s |
+| The DM's page closed and opened again | 0.2 s | 0.2 s |
+| The DM's connection dead without a word | up to 30 s, when it next asks | the same |
+
+WebKit on a Mac is not an iPad: it can't be locked or put on mobile data here. It was tried once by hand, with Playwright 1.55 outside the project, because the project's own Playwright can't open a WebKit page on macOS 14. `ENGINE=webkit` picks it.
+
+- `src/courier.js`: the counting and confirming of changes, from the trial, with checks on everything it is given. No network, no screen. It is wired to real changes in 1d.
 - `src/live.js`: connect, prove who you are, reconnect, send and receive. Used by both sides.
 - `src/party.js`: Join, the session bar, and the live numbers.
 - `src/dm.html`, `src/dm.js`, `src/dm.css`: campaigns, the join panel, the party view. Preact with htm from the start: `htm/preact/standalone.umd.js` goes in `vendor/`, and both licences in `THIRD-PARTY.txt`.
 - **Is this sheet ready?** When a player joins, check for a maximum HP, AC, initiative bonus, class and level. If something is missing, tell the player what to fill in and mark their tile. One of the two sample sheets has no maximum HP, so this will happen.
 
-**Storage (proposal):** a new database `union`, version 1. Make every store below from the start: once a version number goes up, an older app can no longer open the database, so a release that raises it can't be undone. Stores: `campaigns` (DM), `seats` (DM: party members and their last numbers), `fights` (DM), `monsters` (DM's own), `link` (player: character id, campaign, device key, courier state), `post` (DM: courier state for each seat). A fight and the messages it causes are written in one transaction.
+**Storage:** a new database `union`, version 1. Make every store below from the start: once a version number goes up, an older app can no longer open the database, so a release that raises it can't be undone. Stores: `campaigns` (DM), `seats` (DM: party members and their last numbers), `fights` (DM), `monsters` (DM's own), `link` (player: character id, campaign, device key, courier state), `post` (DM: courier state for each seat). A fight and the messages it causes are written in one transaction.
 
 **The live numbers.** Rebuild after `UI.changed`, send at most once a second and only if different:
 
@@ -152,8 +165,18 @@ The owner sets the party's password himself, and nobody else sees it. The test r
 | Passive Perception, spell save DC | `passive("Perc")`, the fields `Spell save DC 1` and `2` |
 | Slots, limited uses, hit dice, death saves, inspiration | `slots()`, and the fields the Play view uses |
 | Initiative and proficiency | field `Initiative bonus`, `mods("init", "")`, field `Proficiency Bonus` |
+| Saves, skills | the fields the Play view uses |
+| Effects | `fxOn()`, without the one being concentrated on |
 | Resistances and immunities | the same sources as `defenses()` |
-| The last changes it has applied | so a tile never shows a hit as both taken and waiting |
+| What the sheet is missing | maximum HP, AC, initiative bonus, class or level |
+| The last changes it has applied (from 1d) | so a tile never shows a hit as both taken and waiting |
+
+**Decided while building it**
+
+- **A session that nobody ended ends by itself.** On the DM's side after 12 hours. On a player's device, when it is connected but the DM's screen has been gone for half an hour. If the DM ends a session without a connection, the app says so.
+- **"Here" means heard from in the last 75 seconds.** A device says every 30 seconds that it is still there, while it is on screen. A locked phone therefore reads "Last seen 3 min ago" and keeps its numbers, which are still right.
+- **If the relay has forgotten a campaign,** the DM's side asks for the host password once more and gives the relay the whole party again. Players keep their link and press **Try again**.
+- **"Run a game" on a long press of the app's icon** waits for release 1, because it would show on every player's phone.
 
 **Done when**
 
@@ -192,6 +215,7 @@ This is where a mistake would hurt most, because it writes to real characters. S
 - The players' copy of the fight is built from a list of allowed fields in one function. Test that function hardest.
 - `src/monsters-2024.json`, made by a script in `tools/` from [Open5e](https://github.com/open5e/open5e-api), folder `data/v2/wizards-of-the-coast/srd-2024`, files `Creature`, `CreatureAction`, `CreatureActionAttack` and `CreatureTrait`. The counts in the technical design come from commit `50dbe59`. XP comes from the challenge rating. The 33 attacks without fields are read from their text.
 - **The credit the free rules require.** Add the exact statement from the legal page of SRD 5.2.1 to `THIRD-PARTY.txt` and to an About line in the app, and no other credit to Wizards. Copy it from the document itself, linked from [dndbeyond.com/srd](https://www.dndbeyond.com/srd).
+- **Simple entries** for players without a sheet or who are absent: a name, AC, HP and initiative, filled from their last numbers if there are any. They come with the turn order, because they are only needed in a fight.
 - The initiative prompt, and the session bar with whose turn it is, "You're next" and **End turn**.
 - **Copy the fight as text:** one button, always there. Everyone in order with HP, conditions and the round, ready to paste into notes or type into Improved Initiative. If the app itself is what broke, a backup file that only the app can open is no help.
 
@@ -291,10 +315,11 @@ Built the first way unless he says otherwise.
 
 ## Easy to get wrong
 
-- **`sw.js` downloads every file in `docs/` to every device.** The DM files and the monsters need their own list, fetched when the DM side is first opened.
-- **`vendor/` is copied into all three versions.** The DM library belongs only in the party version.
+- **`sw.js` downloads every file in `docs/` to every device,** except those named in `DMF` in `tools/build.mjs`. They are fetched when the DM side is first opened. Add `fight.js` and the monsters to that list.
+- **`vendor/` is copied into all three versions,** except the DM library, which `common()` in the build leaves out of the other two.
 - **`dm.html` shares files with the player side.** Those files expect the player's page. Check what each one touches when it loads before adding it.
-- **An update must not reload the page during a session.** `pwa.js` can do that today, when another window takes the update.
+- **An update must not reload the page during a session.** `Pwa.hold()` on the player's side and `G.live` on the DM's stop it. `test/live-update.mjs` checks both.
+- **A message can go into a dead connection without an error.** So each time the relay says who is here, the DM's screen greets everyone with `view`, and that makes each device resend its `card`. Three faults like this turned up in 1c. In 1d the courier does the same job for changes.
 - **Results of live changes are the one exception to keeping live data out of `S.x`.** They have to be saved in the same write as the HP. Remove each one when the DM has confirmed it, and leave them out of the exported PDF (`makePdf` in `core.js`) and of problem reports.
 - **Wake lock and vibration need a tap first** on some devices.
 - **Names come from other people's devices.** Always put them through `esc()`, or let Preact do it.

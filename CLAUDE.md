@@ -44,6 +44,7 @@ Checks need `private/samples/sample-a.pdf` and `sample-b.pdf`, and are skipped w
 | Spells, features, notes, maximum HP, the sheet itself | `spellbook.js`, `features.js`, `notes.js`, `hp.js`, `sheet.js` |
 | Sync in the Claude version only | `src/cloud.js` |
 | Installing, updates, backups in the party version only | `src/pwa.js`, `src/sw.js` |
+| Live games, in the party version only | `src/live.js` (both sides), `src/party.js` (the player's side), `src/dm.html`, `dm.js`, `dm.css` (the DM's page), `src/courier.js` |
 | Problem reports, and the record of recent steps | `src/report.js`, `src/log.js` |
 
 - Field values: `val(name)` raw, `txt(name)` as shown, `num(name)`, `on(name)`. Change them with `setF`, `setMany` or `exec`, which run in the engine, redraw and save.
@@ -52,7 +53,7 @@ Checks need `private/samples/sample-a.pdf` and `sample-b.pdf`, and are skipped w
 - Hit points change only through `hpRun(label, {hit | heal | up | cap | fail | back})`. It works inside the engine in one step and returns what changed, in amounts. `weigh(parts)` works out a hit after resistances without asking or changing anything. `hpBack(result)` is the undo.
 - Saves run one at a time through `Save.now()`. The sheet and `S.x` are taken at the same moment; keep it that way.
 - All files in `src/` share one scope, so a name can be declared only once. The build checks this.
-- A new file needs: a `<script>` line in `src/index.html`, and its name in `JS` in `tools/build.mjs`.
+- A new file needs: a `<script>` line in `src/index.html`, and its name in `JS` in `tools/build.mjs`. A file for live games goes in `LIVE` (the player's page) or in `DM` and `DMF` (the DM's page, downloaded only when that page is opened) instead, with no line in `index.html`.
 - `docs/` is built. Never edit it by hand.
 
 ## Releasing
@@ -71,7 +72,12 @@ Push nothing to `main` on the day of a session. To undo a release, see "If a rel
 
 ## The live part
 
-- Not started in `src/` yet. `relay/` is the Cloudflare service, and the comment at the top of `relay/relay.js` lists its messages and its reasons for closing a connection. `trial/courier.mjs` (counting and confirming changes) becomes `src/courier.js` in step 1c.
+- Joining and the live party view are built (step 1c). They only show numbers. `courier.js` (counting and confirming changes) is ready but not wired to anything until step 1d.
+- `relay/` is the Cloudflare service, and the comment at the top of `relay/relay.js` lists its messages and its reasons for closing a connection.
+- `dm.html` never loads `core.js`, so it can't touch a character. `live.js` must work on both pages, so it uses nothing from the others but `Log`.
+- What may be sent is listed in `Live.CARD` (a player's numbers) and `Live.VIEW` (what players hear). It is applied when sending and again when receiving. A new field goes there first.
+- What this device keeps for live games is in its own database, `union`. The keys in it never go into `S.x`, the PDF, a report or the log, and neither do names or codes.
+- `npm test -- live` runs its checks: `live-line` (the connection), `live-party` (joining to deleting), `live-drops` (locked, closed, offline, restarted), `live-awkward` (two windows, sessions that start or end while someone is away), `live-trust` (fakes from either side, and what is sent), `live-locked` (hidden means unchanged) and `live-update` (updates and the DM's files). `test/live.mjs` sets up a whole table for them.
 - `npm test -- relay` runs its three checks in a simulator of Cloudflare: `relay-attack` (strangers, fakes and floods), `relay-faults` (crashes, lost connections and a relay restart; "8 of 8" means every sheet ended right) and `relay-settings`. `test/relay.mjs` starts the relay for them.
 - `RELAY_URL=https://union-test.character-union.workers.dev RELAY_PASSWORD=... node test/relay-live.mjs` checks the real test relay after a deploy; `relay-faults.mjs` takes the same two. Never point them at the party's relay. The password is in `private/test-relay-password.txt`.
 - Cloudflare deploys `relay/` from `main` for the party and from `next` for the test address, so a push that changes it reaches a live service. For `main`, the push check wants the full `npm test` on that exact relay first. For `next` nothing stops you, so run it yourself.
@@ -90,4 +96,7 @@ Push nothing to `main` on the day of a session. To undo a release, see "If a rel
 - Safari can clear a website's data after a week without a visit. The DM side warns against it.
 - Take no message from another device on trust: check its kind, shape and size before using it. The first relay passed on fakes of its own messages.
 - Refusing newcomers when a room is full lets anyone with the room's address keep the party out. Close the oldest silent connection instead.
+- A message sent into a dead connection gives no error, and the relay may swap a returning device without anyone seeing it leave. So after every `here`, the DM's page greets everyone and each device sends its numbers again.
+- Another window may have changed what is saved. The DM's page reads the party from the database again on every connection, before it removes anyone.
+- Eight browsers at once are too much for the owner's Mac (8 GB). Run at most three checks side by side.
 - When a decision changes, change `design/` in the same commit.

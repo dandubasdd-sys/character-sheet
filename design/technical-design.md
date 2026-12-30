@@ -378,7 +378,7 @@ Everything stays in the one GitHub repository you already have.
 
 | File | Job | Used by |
 | --- | --- | --- |
-| `courier.js` | Counting, keeping and confirming changes. No screen or network code; the trial’s version is six lines and passed the tests above | Both sides and tests |
+| `courier.js` | Counting, keeping and confirming changes. No screen or network code. It came from the trial, which passed the tests above, and now also checks everything it is given | Both sides and tests |
 | `live.js` | The connection: keys, joining, reconnecting | Both sides |
 | `party.js` | The session bar, prompts, and working out the live numbers | Player side |
 | `fight.js` | The rules of a fight, with no screen code | DM side and tests |
