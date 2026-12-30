@@ -3,7 +3,7 @@
 "use strict";
 const { html, render } = htmPreact, HALF_DAY = 432e5;
 const G = {
-  ready: false, camps: [], id: "", seats: {}, line: null, st: "", over: null, here: new Set(), door: null, code: "", asking: false, knocks: [], pick: {}, wait: {}, open: "", form: "", bad: "", host: "", job: "", note: "", ask: null, reg: null, update: "", t: 0, late: {},
+  ready: false, camps: [], id: "", seats: {}, line: null, st: "", over: null, here: new Set(), door: null, closing: false, code: "", asking: false, knocks: [], pick: {}, wait: {}, open: "", form: "", bad: "", host: "", job: "", note: "", ask: null, reg: null, update: "", t: 0, late: {}, todo: Promise.resolve(),
   get c() { return this.camps.find((x) => x.id === this.id) || null; }, get live() { return !!(this.c && this.c.on); },
   draw() { if (!this.t) this.t = setTimeout(() => { this.t = 0; render(html`<${App} />`, document.getElementById("dm")); Log.up = true; }, 30); },
   say(s) { this.note = s; clearTimeout(this.nt); this.nt = setTimeout(() => { this.note = ""; this.draw(); }, 9000); this.draw(); },
@@ -25,34 +25,43 @@ const G = {
   // job: what it is for. "" a session, "make" setting the campaign up, "wipe" deleting it
   connect(job) {
     const c = this.c; if (this.line) this.line.end(); this.line = null; if (!Live.relay) { this.host = ""; this.bad = "Live games don't work at this address."; return this.draw(); } this.job = job || ""; this.over = null; this.st = ""; this.here = new Set();
-    this.line = new Line({ url: Live.relay + "/r/" + c.room, hello: () => ({ k: "hello", v: Live.V, role: "dm", key: c.key, ...(this.host ? { host: this.host } : {}) }), heard: (m) => this.heard(m), told: (s, code, why) => this.told(s, code, why) }); this.draw();
+    const l = this.line = new Line({ url: Live.relay + "/r/" + c.room, hello: () => ({ k: "hello", v: Live.V, role: "dm", key: c.key, ...(this.host ? { host: this.host } : {}) }), heard: (m) => { this.todo = this.todo.then(() => l === this.line && this.heard(m)).catch((e) => console.error(e)); }, told: (s, code, why) => this.told(s, code, why) }); this.draw();
   },
   hang() { this.shutDoor(); if (this.line) this.line.end(); this.line = null; this.st = ""; this.over = null; this.here = new Set(); this.job = ""; this.host = ""; },
   told(s, code, why) {
     this.st = s; this.here = new Set(); if (s === "up") this.over = null; if (s !== "over") return this.draw(); const c = this.c;
     if (code === 4003 && this.job === "wipe") return this.gone(); // the relay never had it, or has already forgotten it
-    if (code === 4003 || code === 4008) { const had = this.host; this.hang(); this.form = "host"; this.bad = code === 4008 ? "Too many wrong passwords. Wait a minute, then try again." : had ? "That is not the host password." : c.made ? "The relay doesn't know this campaign any more. Type the host password to set it up again. The party stays as it is." : ""; return this.draw(); }
-    this.over = [code, why]; this.shutDoor(); this.draw();
+    if (code === 4003 || code === 4008) { const had = this.host; this.hang(); this.form = "host"; this.bad = code === 4008 ? "Too many wrong passwords. Wait a minute, then try again." : had ? "That is not the host password." : c.made ? "The relay doesn't know this campaign any more. Type the host password to set it up again. The party stays as it is." : ""; if (!had) this.reread(c); return this.draw(); }
+    this.over = [code, why]; this.shutDoor(); Object.values(this.late).forEach(clearTimeout); this.late = {}; this.draw(); // what this window still had to save is older than what the other one knows
   },
-  heard(m) {
+  // Another window on this computer may have let someone in, ended the session or deleted the campaign since this one last looked. False: there is nothing left to do here
+  async reread(c) {
+    let k, l; try { [k, l] = await Promise.all([Union.get("campaigns", c.id), Union.all("seats", c.id)]); } catch (e) { return true; } if (this.c !== c) return false;
+    if (!k) { this.camps = this.camps.filter((x) => x !== c); await this.choose((this.camps[0] || {}).id || ""); return false; } if (c.on && !k.on && k.t >= c.t && !this.job) { c.on = false; this.hang(); this.draw(); return false; }
+    const was = this.seats, now = {}; for (const s of l) { const o = was[s.id]; now[s.id] = o && o.seen > s.seen ? Object.assign(o, { hash: s.hash, dev: s.dev, gone: s.gone }) : s; } for (const id in this.wait) if (was[id] && !now[id]) now[id] = was[id]; this.seats = now; return true;
+  },
+  // one message at a time, in the order they came
+  async heard(m) {
     const now = Date.now(), c = this.c; if (!c) return;
     if (m.k === "in") {
-      const l = Array.isArray(m.seats) ? m.seats : [], again = !!this.host; this.host = ""; if (this.job === "wipe") return this.line.send({ k: "end" });
+      const l = Array.isArray(m.seats) ? m.seats : [], again = !!this.host; this.host = ""; if (this.job === "wipe") return this.line.send({ k: "end" }); const line = this.line; if (!(await this.reread(c)) || this.line !== line) return;
       if (!c.made || again) { c.made = true; this.keep(); this.form = ""; this.bad = ""; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
-      for (const s of Object.values(this.seats)) if (!l.includes(s.id)) { if (again && !s.gone) this.line.send({ k: "seat", id: s.id, key: s.hash }); else if (!s.gone && !this.wait[s.id]) { s.gone = true; this.keepSeat(s, 1); } } // someone left while this screen was away
+      for (const s of Object.values(this.seats)) if (!l.includes(s.id)) { if (again && !s.gone) this.line.send({ k: "seat", id: s.id, key: s.hash }); else if (!s.seen && !this.wait[s.id]) this.dropSeat(s.id); else if (!s.gone && !this.wait[s.id]) { s.gone = true; this.keepSeat(s, 1); } } // someone left while this screen was away, or was never quite let in
       for (const id of l) if (!this.seats[id]) this.line.send({ k: "unseat", id }); // a device this computer has no record of would be sharing with nobody
+      if (this.asking) this.line.send({ k: "code" }); // it was asked for on a connection that had died
       if (this.job === "make" && c.on) this.job = ""; else if (this.job === "make") { this.hang(); this.say("Your campaign is ready. Start a session when your players are here."); }
-    } else if (m.k === "here" && Array.isArray(m.b)) { const was = this.here; this.here = new Set(m.b.filter((x) => typeof x === "string" && this.seats[x])); for (const id of this.here) if (!was.has(id)) { this.seats[id].seen = now; this.keepSeat(this.seats[id]); this.show(id); } }
+    } else if (m.k === "here" && Array.isArray(m.b)) { const was = this.here; this.here = new Set(m.b.filter((x) => typeof x === "string" && this.seats[x])); for (const id of this.here) if (!was.has(id)) { this.seats[id].seen = now; this.keepSeat(this.seats[id]); } if (this.live) this.show("*"); }
     else if (m.k === "now") this.news(m.from, m.b, now);
     else if (m.k === "left" && this.seats[m.id]) { const s = this.seats[m.id]; s.gone = true; this.keepSeat(s, 1); this.say(s.name + " has left the campaign."); }
     else if (m.k === "seat") this.seated(m); else if (m.k === "code" && m.b) this.openDoor(m.b); else if (m.k === "end") this.gone(); this.draw();
   },
   // what a player's device says. Only from someone in the party, only what is on the list
   news(from, b, now) { const s = typeof from === "string" && Object.prototype.hasOwnProperty.call(this.seats, from) ? this.seats[from] : null; if (!s || !b || typeof b !== "object") return; const k = b.card === undefined ? null : Live.card(b.card); if (!k && b.here !== 1) return; s.seen = now; if (k) { s.card = k; if (k.name) s.name = k.name; } this.keepSeat(s); },
-  // what the players' devices are told: only what Live.VIEW lists. It goes to everyone here after each new connection, and makes them send their numbers again
+  // what the players' devices are told: only what Live.VIEW lists. It goes to everyone each time the relay says who is here, because a device that comes back may look as if it never left. It also makes them send their numbers again
   show(to, on = true) { return this.line && this.line.send({ k: "now", to, b: { view: Live.view({ name: this.c.name, on }) } }); },
   begin() { const c = this.c; c.on = true; c.t = Date.now(); this.keep(); this.note = ""; this.connect(); },
-  finish() { const c = this.c; this.show("*", false); c.on = false; this.keep(); this.hang(); if (this.update === "done") this.update = "reload"; this.draw(); },
+  finish() { const c = this.c, told = this.show("*", false), alone = !Object.keys(this.seats).length; c.on = false; this.keep(); this.hang(); if (this.update === "done") this.update = "reload"; if (!told && !alone) this.say("The session is over. There was no connection, so your players' screens may show it for up to half an hour more."); this.draw(); },
+  tick() { if (this.live && Date.now() - this.c.t > HALF_DAY) this.finish(); this.draw(); },
 
   // ---------- campaigns ----------
   async make(name, ed, host) { const c = { id: Live.key().slice(0, 12), name, ed, room: Live.room(), key: Live.key(), made: false, on: false, t: 0, t0: Date.now() }; try { await Union.put("campaigns", c.id, c); } catch (e) { this.bad = "This browser is not letting the app save, so a campaign can't be kept here."; return this.draw(); } this.camps.push(c); await this.choose(c.id); this.setUp(host); },
@@ -66,19 +75,21 @@ const G = {
     if (typeof b.code !== "string" || !Live.code(b.code) || !this.asking) return; this.asking = false; this.shutDoor(); const c = this.c; this.code = b.code;
     this.door = new Line({ url: Live.relay + "/c/" + b.code, hello: () => ({ k: "hello", v: Live.V, role: "dm", room: c.room, until: b.until, pass: b.pass }), heard: (m) => this.atDoor(m), told: (s, n) => { this.doorUp = s === "up"; if (s === "over") { this.shutDoor(); if (n === 4009) this.ask4code(); } this.draw(); } });
   },
-  shutDoor() { if (this.door) this.door.end(); this.door = null; this.doorUp = false; this.code = ""; this.asking = false; this.knocks = []; this.pick = {}; },
+  // the panel goes at once, but the door waits for whoever is still on the way in
+  closeDoor() { this.closing = true; this.settle(); this.draw(); }, settle() { if (this.closing && !Object.keys(this.wait).length) this.shutDoor(); },
+  shutDoor() { if (this.door) this.door.end(); this.door = null; this.closing = false; this.doorUp = false; this.code = ""; this.asking = false; this.knocks = []; this.pick = {}; },
   atDoor(m) {
     if (m.k === "in") this.knocks = []; // it tells about everyone waiting again
     if (m.k === "knock" && m.b) { const b = m.b, k = { at: b.at, key: b.key, name: Live.text(40)(b.name) || "Someone", dev: Live.text(40)(b.dev) || "" }; if (typeof k.at === "string" && k.at.length <= 40 && /^[0-9a-f]{64}$/.test(k.key) && this.knocks.length < 20) this.knocks = this.knocks.filter((x) => x.at !== k.at).concat(k); }
     if (m.k === "gone") this.knocks = this.knocks.filter((x) => x.at !== m.at);
-    if (m.k === "let") { const w = Object.values(this.wait).find((x) => x.at === m.at); this.knocks = this.knocks.filter((x) => x.at !== m.at); if (w) { clearTimeout(w.t); delete this.wait[w.id]; if (!m.ok) { this.undo(w); this.say("They left before you let them in. Ask them to try again."); } } } this.draw();
+    if (m.k === "let") { const w = Object.values(this.wait).find((x) => x.at === m.at); this.knocks = this.knocks.filter((x) => x.at !== m.at); if (w) { clearTimeout(w.t); delete this.wait[w.id]; if (!m.ok) { this.undo(w); this.say("They left before you let them in. Ask them to try again."); } } this.settle(); } this.draw();
   },
   // first their place in the room, then the door. id: someone in the party who has changed device
   async letIn(k, id) {
-    const old = id ? this.seats[id] : null, s = old ? { ...old, dev: k.dev, hash: k.key, gone: false } : { id: Live.key().slice(0, 12), camp: this.id, name: k.name, dev: k.dev, hash: k.key, card: null, seen: 0, t: Date.now(), gone: false }; k.busy = true; this.seats[s.id] = s; await this.keepSeat(s, 1);
-    const w = this.wait[s.id] = { id: s.id, at: k.at, fresh: !old, t: setTimeout(() => { if (this.wait[s.id] !== w) return; delete this.wait[s.id]; k.busy = false; this.undo(w); this.say("That didn't go through. Try again."); }, 10000) }; if (!this.line || !this.line.send({ k: "seat", id: s.id, key: k.key })) { clearTimeout(w.t); delete this.wait[s.id]; k.busy = false; this.undo(w); this.say("There is no connection right now. Try again in a moment."); } this.draw();
+    if (k.busy) return; const old = id ? this.seats[id] : null, s = old ? { ...old, dev: k.dev, hash: k.key, gone: false } : { id: Live.key().slice(0, 12), camp: this.id, name: k.name, dev: k.dev, hash: k.key, card: null, seen: 0, t: Date.now(), gone: false }; k.busy = true; this.seats[s.id] = s;
+    const w = this.wait[s.id] = { id: s.id, at: k.at, fresh: !old, t: setTimeout(() => { if (this.wait[s.id] !== w) return; delete this.wait[s.id]; k.busy = false; this.undo(w); this.settle(); this.say("That didn't go through. Try again."); }, 10000) }; await this.keepSeat(s, 1); if (!this.line || !this.line.send({ k: "seat", id: s.id, key: k.key })) { clearTimeout(w.t); delete this.wait[s.id]; k.busy = false; this.undo(w); this.settle(); this.say("There is no connection right now. Try again in a moment."); } this.draw();
   },
-  seated(m) { const w = this.wait[m.id]; if (!w) return; if (m.ok) { if (this.door) this.door.send({ k: "let", at: w.at, id: m.id }); return; } clearTimeout(w.t); delete this.wait[m.id]; this.undo(w); this.say("The party is full. Remove a device first."); },
+  seated(m) { const w = this.wait[m.id]; if (!w) return; if (m.ok) { if (this.door) this.door.send({ k: "let", at: w.at, id: m.id }); return; } clearTimeout(w.t); delete this.wait[m.id]; this.undo(w); this.settle(); this.say("The party is full. Remove a device first."); },
   undo(w) { if (!w.fresh) return; if (this.line) this.line.send({ k: "unseat", id: w.id }); this.dropSeat(w.id); },
   no(k) { if (this.door) this.door.send({ k: "no", at: k.at }); this.knocks = this.knocks.filter((x) => x !== k); this.draw(); },
   remove(id) { if (!this.line || !this.line.send({ k: "unseat", id })) return this.say("There is no connection right now. Try again in a moment."); this.dropSeat(id); this.draw(); },
@@ -110,7 +121,7 @@ const Pairs = ({ l, w }) => html`<dl class=${"dmg" + (w ? " w2" : "")}>${l.map((
 const Detail = ({ s }) => {
   const c = s.card, st = state(s), up = G.st === "up"; return html`<section class="fr dmd" aria-label=${s.name}><h2><span>${s.name}</span><button type="button" class="sm" onClick=${() => { G.open = ""; G.draw(); }}>Close</button></h2>
     <p><small>${st.t}. ${s.dev}</small></p>${!st.on && c ? html`<p class="hint">The last numbers their device sent. They still count: only their own device changes them.</p>` : ""}
-    ${c ? html`<${Hp} c=${c} /><${Chips} c=${c} /><${Lack} c=${c} /><${Pairs} w=1 l=${[["Level", c.lv], ["Proficiency", c.pb], ["Initiative", c.init], ["Speed", c.spd], ["Passive Perc.", c.pp], ["Spell DC", (c.dc || []).join(", ")], ["Inspiration", c.insp ? "Yes" : "No"], ["Death saves", c.ds ? c.ds.join(" / ") : ""]]} />
+    ${c ? html`<${Hp} c=${c} /><${Chips} c=${c} /><${Lack} c=${c} /><${Pairs} w=1 l=${[["Level", c.lv], ["Proficiency", c.pb], ["Initiative", c.init], ["Speed", c.spd], ["Passive Perc.", c.pp], ["Spell DC", (c.dc || []).join(", ")], ["Inspiration", c.insp ? "Yes" : "No"]]} />${c.ds && !(c.hp.m > 0 && c.hp.c <= 0) ? html`<p>Death saves: ${c.ds[0]} passed, ${c.ds[1]} failed</p>` : ""}
       ${c.initm ? html`<p>Initiative: ${c.initm}</p>` : ""}${(c.fx || []).length ? html`<h3>Effects</h3><p>${c.fx.join(", ")}</p>` : ""}${(c.res || []).length ? html`<h3>Defenses</h3>${c.res.map((x) => html`<p key=${x}>${x}</p>`)}` : ""}
       ${(c.slots || []).length ? html`<h3>Spell slots left</h3><${Pairs} l=${c.slots.map(([l, m, u]) => ["Level " + l, Math.max(0, m - u) + " of " + m])} />` : ""}${(c.lim || []).length ? html`<h3>Limited features left</h3>${c.lim.map(([n, m, u, r], i) => html`<p class="dmr" key=${i}><span>${n}${r ? html` <small>${r}</small>` : ""}</span><b>${Math.max(0, m - u)} of ${m}</b></p>`)}` : ""}${(c.hd || []).length ? html`<h3>Hit dice left</h3><${Pairs} l=${c.hd.map(([d, m, u]) => [d, Math.max(0, m - u) + " of " + m])} />` : ""}
       <h3>Saves</h3><${Pairs} l=${Object.entries(c.sv || {})} /><h3>Skills</h3><${Pairs} w=1 l=${Object.keys(SKN).filter((k) => c.sk && c.sk[k] !== undefined).map((k) => [SKN[k], c.sk[k]])} />` : html`<p>Nothing has arrived from their device yet.</p>`}
@@ -120,7 +131,7 @@ const Knock = ({ k }) => {
   const l = Object.values(G.seats), same = l.find((s) => s.name.toLowerCase() === k.name.toLowerCase()), p = G.pick[k.at] || "", b = k.busy; return html`<div class="dmk"><p><b>${k.name}</b><small>${k.dev}</small></p>${same ? html`<button type="button" class="main" disabled=${b} onClick=${() => G.letIn(k, same.id)}>${same.name}, on a new device</button>` : ""}<button type="button" class=${same ? "" : "main"} disabled=${b} onClick=${() => G.letIn(k)}>New party member</button>
     ${l.some((s) => s !== same) ? html`<select aria-label="Someone who changed device" disabled=${b} onChange=${(e) => { G.pick[k.at] = e.target.value; G.draw(); }}><option value="">Someone who changed device…</option>${l.filter((s) => s !== same).map((s) => html`<option key=${s.id} value=${s.id} selected=${p === s.id}>${s.name}</option>`)}</select>${p && G.seats[p] ? html`<button type="button" class="main" disabled=${b} onClick=${() => G.letIn(k, p)}>Let in as ${G.seats[p].name}</button>` : ""}` : ""}<button type="button" disabled=${b} onClick=${() => G.no(k)}>No</button></div>`;
 };
-const Door = () => html`<section class="fr" aria-label="Join panel"><div class="dmo"><div><h2>Join code</h2><p class="dmc" aria-label=${G.code.split("").join(" ")}>${G.doorUp ? G.code.slice(0, 3) + " " + G.code.slice(3) : "… …"}</p></div><button type="button" onClick=${() => { G.shutDoor(); G.draw(); }}>Stop letting people in</button></div><p>Each player opens their character, chooses <b>Join a game</b> and types this code. They knock, and you let them in. It works until you close this panel.</p><div role="status">${G.knocks.length ? G.knocks.map((k) => html`<${Knock} key=${k.at} k=${k} />`) : html`<p class="hint">Nobody is knocking.</p>`}</div></section>`;
+const Door = () => html`<section class="fr" aria-label="Join panel"><div class="dmo"><div><h2>Join code</h2><p class="dmc" aria-label=${G.code.split("").join(" ")}>${G.doorUp ? G.code.slice(0, 3) + " " + G.code.slice(3) : "… …"}</p></div><button type="button" onClick=${() => G.closeDoor()}>Stop letting people in</button></div><p>Each player opens their character, chooses <b>Join a game</b> and types this code. They knock, and you let them in. It works until you close this panel.</p><div role="status">${G.knocks.length ? G.knocks.map((k) => html`<${Knock} key=${k.at} k=${k} />`) : html`<p class="hint">Nobody is knocking.</p>`}</div></section>`;
 const Bad = () => (G.bad ? html`<p class="dme" role="alert">${G.bad}</p>` : ""), Pass = () => html`<label class="fl"><span>Host password</span><input name="host" type="password" autocomplete="off" required maxlength="256" /></label><p class="hint">The password you set in Cloudflare. It is used once, to set the campaign up, and is never saved.</p>`;
 const val1 = (e, n) => String(new FormData(e.target).get(n) || "").trim();
 const NewCamp = () => html`<form class="fr dmf" onSubmit=${(e) => { e.preventDefault(); const n = Live.text(60)(val1(e, "name")); if (n) G.make(n, Number(val1(e, "ed")) === 2014 ? 2014 : 2024, val1(e, "host")); }}><h2>Start a campaign</h2><label class="fl"><span>Its name. Your players see this</span><input name="name" required maxlength="60" autocomplete="off" /></label><label class="fl"><span>Rules</span><select name="ed"><option value="2024">2024 rules</option><option value="2014">2014 rules</option></select></label><${Pass} /><${Bad} /><div class="btns"><button class="main">Create the campaign</button>${G.camps.length ? html`<button type="button" onClick=${() => { G.form = ""; G.draw(); }}>Cancel</button>` : ""}</div></form>`;
@@ -135,12 +146,12 @@ const Ask = () => { const a = G.ask, end = () => { G.ask = null; G.draw(); }; re
 const App = () => {
   const c = G.c, l = Object.values(G.seats).filter((s) => !(G.wait[s.id] && G.wait[s.id].fresh)).sort((a, b) => a.t - b.t), up = G.st === "up", on = G.live, there = l.filter((s) => G.here.has(s.id)).length, fresh = G.form === "new" || !c, host = c && (G.form === "host" || !c.made), s = G.open && G.seats[G.open];
   return html`<header class="dmh"><div class="pad"><h1>${fresh ? "Run a game" : c.name}</h1>${Live.test ? html`<span class="tcopy">Test copy</span>` : ""}${!fresh && G.camps.length > 1 && !on ? html`<select aria-label="Campaign" onChange=${(e) => G.choose(e.target.value)}>${G.camps.map((x) => html`<option key=${x.id} value=${x.id} selected=${x === c}>${x.name}</option>`)}</select>` : ""}
-      <p class=${"dms" + (on && !up && G.st ? " bad" : "")} role="status">${fresh || host ? "" : !on ? "No session is on" : up ? "Connected. " + there + " of " + l.length + " here" : G.st === "over" ? "Not connected" : G.st === "off" ? "Reconnecting…" : "Connecting…"}</p>
+      <p class=${"dms" + (on && !up && G.st ? " bad" : "")} role="status">${fresh || host ? "" : !on ? "No session is on" : up ? "Connected" + (l.length ? ". " + there + " of " + l.length + " here" : "") : G.st === "over" ? "Not connected" : G.st === "off" ? "Reconnecting…" : "Connecting…"}</p>
       <div class="btns">${fresh || host ? "" : on ? html`${G.door || G.asking ? "" : html`<button type="button" class=${l.length ? "" : "main"} disabled=${!up} onClick=${() => G.ask4code()}>Let people join</button>`}<button type="button" onClick=${() => G.finish()}>End session</button>` : html`<button type="button" class="main" onClick=${() => G.begin()}>Start session</button>`}<button type="button" onClick=${() => Live.go("p")}>My character</button></div></div></header>
-    <div class="pad"><${Bars} />${!G.ready ? "" : fresh ? html`<div class="dmm"><${NewCamp} /></div>` : html`<div class=${"dmm" + (s ? " two" : "")}><div class="dml">${host ? html`<${Host} />` : ""}${G.door ? html`<${Door} />` : ""}
+    <div class="pad"><${Bars} />${!G.ready ? "" : fresh ? html`<div class="dmm"><${NewCamp} /></div>` : html`<div class=${"dmm" + (s ? " two" : "")}><div class="dml">${host ? html`<${Host} />` : ""}${G.door && !G.closing ? html`<${Door} />` : ""}
       ${host ? "" : l.length ? html`<div class="dmp">${l.map((x) => html`<${Tile} key=${x.id} s=${x} />`)}</div>` : html`<section class="fr"><h2>Nobody has joined yet</h2><p>${on ? "Press Let people join, and read the code out to your players. They do this once." : "Start a session, then let people join. They do this once, and are connected by themselves after that."}</p></section>`}
       <details class="dmx"><summary>This campaign</summary><p>${c.ed} rules. It is kept on this computer only, in this browser.</p><div class="btns"><button type="button" disabled=${on} onClick=${() => { G.form = "new"; G.bad = ""; G.draw(); }}>Start another campaign</button><button type="button" onClick=${() => { G.ask = { t: "Delete this campaign?", m: "It is removed from this computer and from the relay, and every device in it is disconnected. This can't be undone. Characters are not touched.", yes: "Delete", f: () => G.wipe() }; G.draw(); }}>Delete this campaign</button></div></details></div>${s ? html`<${Detail} s=${s} />` : ""}</div>`}</div>
     <${Ask} />`;
 };
-if (Live.on()) { G.start().catch((e) => { console.error(e); G.ready = true; G.bad = "The campaigns on this computer could not be read."; G.draw(); }); G.updates().catch((e) => console.warn("app", e)); setInterval(() => G.draw(), 15000); document.addEventListener("visibilitychange", () => G.draw()); }
+if (Live.on()) { Live.set("side", "dm"); G.start().catch((e) => { console.error(e); G.ready = true; G.bad = "The campaigns on this computer could not be read."; G.draw(); }); G.updates().catch((e) => console.warn("app", e)); setInterval(() => G.tick(), 15000); document.addEventListener("visibilitychange", () => G.draw()); document.addEventListener("keydown", (e) => { if (e.key === "Escape" && G.open && !G.ask) { G.open = ""; G.draw(); } }); }
 else { Live.set("side", "p"); location.replace("./"); } // hidden on this device

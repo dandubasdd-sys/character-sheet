@@ -15,5 +15,5 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => { if ((await o
 self.addEventListener("message", (e) => { if (e.data === "go") self.skipWaiting(); });
 self.addEventListener("fetch", (e) => {
   const q = e.request, base = self.registration.scope; if (q.method !== "GET" || !q.url.startsWith(base)) return; let f = decodeURIComponent(q.url.slice(base.length).split(/[?#]/)[0]); if (f === "" || (q.mode === "navigate" && !(f in FILES) && !(f in DM))) f = "index.html"; if (!(f in FILES) && !(f in DM)) return; // version.json and sw.js always come from the site
-  e.respondWith((async () => { const c = await caches.open(NAME), r = await c.match(f); if (r || f in FILES) return r || fetch(q); try { await dmFiles(); } catch (x) { return q.mode === "navigate" ? c.match("index.html") : Response.error(); } return (await c.match(f)) || fetch(q); })()); // a DM file that can't be fetched, or isn't this version's: the player's side opens, and says so
+  e.respondWith((async () => { const c = await caches.open(NAME); if (f in FILES) return (await c.match(f)) || fetch(q); try { await dmFiles(); } catch (x) { return q.mode === "navigate" ? c.match("index.html") : Response.error(); } return (await c.match(f)) || fetch(q); })()); // all of the DM's files or none. If one can't be fetched, or isn't this version's, the player's side opens and says so
 });

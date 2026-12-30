@@ -2,7 +2,7 @@
    It only reads the sheet. Nothing that arrives here changes a character. */
 "use strict";
 const Party = {
-  id: null, link: null, line: null, dm: false, sent: "", t: 0, last: 0, over: null, html0: "", HOURS12: 432e5,
+  id: null, link: null, line: null, dm: false, sent: "", t: 0, last: 0, over: null, html0: "", held: false, bye: null, kept: 0, HOURS12: 432e5, AWAY: 18e5,
   // ---------- this character's place in a campaign ----------
   async start() {
     const id = S.id; if (!Live.on() || !Live.relay || !id) return this.stop(); if (this.id === id && this.line) { this.sent = ""; this.soon(); return this.bar(); }
@@ -15,15 +15,17 @@ const Party = {
   },
   told(s, code, why) {
     this.dm = false; this.sent = ""; if (s === "up") this.over = null; // after every new connection, "here" follows and the numbers go again: a change may have been sent into a dead one
-    if (s === "over") { this.over = [code, why]; if (code === 4005 || code === 1000) this.forget(this.id); Pwa.show(); } this.bar();
+    if (s === "over") { this.over = [code, why]; if (code === 1000 || (code === 4005 && why !== "not in this party")) this.forget(this.id); if (code === 1000 && this.bye) this.bye(true); } this.bar(); // "not in this party" may only mean that the relay has forgotten the campaign, so the link stays until the player says otherwise
   },
   heard(m) {
-    if (m.k === "here" && Array.isArray(m.b)) { const is = m.b.includes("dm"); if (is && !this.dm) { this.dm = true; this.sent = ""; this.soon(); } this.dm = is; }
-    else if (m.k === "now" && m.from === "dm" && m.b && m.b.view) { const w = Live.view(m.b.view), l = this.link; if (!w || !l) return; const was = l.on; l.name = w.name || l.name; l.on = w.on; l.t = Date.now(); Union.put("link", this.id, l).catch(() => {}); if (was && !w.on) Pwa.show(); this.sent = ""; this.soon(); } // the DM's screen says this when it has just connected, so it may have missed the last numbers
+    if (m.k === "here" && Array.isArray(m.b)) { const is = m.b.includes("dm"); if (is && !this.dm) { this.dm = true; this.sent = ""; this.soon(); } this.dm = is; this.tick(); }
+    else if (m.k === "now" && m.from === "dm" && m.b && m.b.view) { const w = Live.view(m.b.view), l = this.link; if (!w || !l) return; l.name = w.name || l.name; l.on = w.on; l.t = Date.now(); this.keep(); this.sent = ""; this.soon(); } // the DM's screen says this when it has just connected, so it may have missed the last numbers
     this.bar();
   },
   forget(id) { if (this.id === id) this.link = null; if (Live.get("linked", false) || Live.on()) return Union.del("link", id).catch(() => {}); },
-  // is a session on? The DM's screen may be away for a while without ending it, but not for half a day
+  keep() { this.kept = Date.now(); return Union.put("link", this.id, this.link).catch(() => {}); },
+  // link.t is when the DM's screen was last there. It may be away for a while without ending the session. But if it has been gone for half an hour, the session was ended while nobody here could hear it
+  tick() { const l = this.link, t = Date.now(); if (!l || !this.line) return; if (this.dm) { l.t = t; if (t - this.kept > 6e4) this.keep(); } else if (l.on && this.line.up && t - (l.t || 0) > this.AWAY) { l.on = false; this.keep(); } this.bar(); },
   session() { const l = this.link; return !!l && !!l.on && Date.now() - (l.t || 0) < this.HOURS12; },
   busy() { return this.session() && !this.over; },
 
@@ -52,9 +54,10 @@ const Party = {
 
   // ---------- the bar ----------
   bar() {
-    const e = $("#sess"); if (!e) return; const l = this.link, o = this.over, b = (k, t, c) => '<button type="button" class="' + (c || "") + '" data-pt="' + k + '">' + t + "</button>", say = (t, s, btns, bad) => '<div class="' + (bad ? "bad" : "") + '"><span><b>' + t + "</b>" + (s ? "<small>" + s + "</small>" : "") + "</span>" + (btns || "") + "</div>"; let h = "";
+    const e = $("#sess"); if (!e) return; const w = this.busy(); if (w !== this.held) { this.held = w; Pwa.show(); if (Pwa.wait) Pwa.draw(); } const l = this.link, o = this.over, // an update waits from the moment a session starts until it ends
+      b = (k, t, c) => '<button type="button" class="' + (c || "") + '" data-pt="' + k + '">' + t + "</button>", say = (t, s, btns, bad) => '<div class="' + (bad ? "bad" : "") + '"><span><b>' + t + "</b>" + (s ? "<small>" + s + "</small>" : "") + "</span>" + (btns || "") + "</div>"; let h = "";
     if (S.ready && S.id === this.id && Live.on()) {
-      if (o && o[0] === 4005) h = say(o[1] === "another device has this seat" ? "This character now plays from another device" : o[1] === "campaign deleted" ? "Your DM deleted this campaign" : "Your DM removed this device from the campaign", "Your character is still here, and still yours.", b("join", "Join again") + b("ok", "OK"), 1);
+      if (o && o[0] === 4005 && l) h = say("Your DM's game doesn't know this device", "They may still be setting it up, or have removed this device. Your character is still yours.", b("here", "Try again", "main") + b("ok", "Forget it"), 1); else if (o && o[0] === 4005) h = say(o[1] === "another device has this seat" ? "This character now plays from another device" : o[1] === "campaign deleted" ? "Your DM deleted this campaign" : "Your DM removed this device from the campaign", "Your character is still here, and still yours.", b("join", "Join again") + b("ok", "OK"), 1);
       else if (this.session()) {
         const nm = esc(l.name || "Your game"), miss = this.missing();
         if (o && o[0] === 4001) h = say("This character is open somewhere else", "Your DM sees that one.", b("here", "Use it here", "main"), 1); else if (o && o[0] === 4002) h = say("Update the app to join in", "Your DM is on a newer version.", b("update", "Update and join", "main"), 1);
@@ -67,12 +70,12 @@ const Party = {
   fill() { const m = this.missing(); if (!m.length) return; if (m[0][0] === "hp") return ACT.hpmax(); if (!S.edit) UI.edit(true); UI.go("build"); scrollTo(0, 0); toast({ ac: "Fill in your armor, or your scores if they are empty.", init: "Fill in your scores, or the initiative bonus.", cls: "Fill in your class and level.", lv: "Fill in your level." }[m[0][0]]); },
 
   // ---------- joining ----------
-  WHAT: '<p>While you are connected, your DM sees your name, class, level, hit points, Armor Class, speed, conditions, effects, saves, skills, spell slots, limited features, hit dice, death saves, inspiration and resistances.</p><p class="hint">Not your notes, inventory, gold or the sheet itself. Nothing is stored on the way.</p>',
+  WHAT: '<p>While you are connected, your DM sees your name, class, level, hit points, Armor Class, speed, initiative, proficiency bonus, conditions, effects, saves, skills, passive Perception, spell save DC, spell slots, limited features, hit dice, death saves, inspiration and resistances, and what kind of device this is.</p><p class="hint">Not your notes, inventory, gold or the sheet itself. Nothing is stored on the way. Your DM\'s computer keeps the last numbers it was sent.</p>',
   menu() { if (!S.ready) return toast("Open a character first."); if (Ph.live) Ph.shut(); return this.link ? this.info() : this.join(); },
   async info() {
     const l = this.link; if (!l) return this.join(); const r = await Dlg.ask("Your game", '<p class="msg"><b>' + esc(l.name || "Your DM's campaign") + "</b><br>" + (this.session() ? (this.line && this.line.up && this.dm ? "A session is on, and you are connected." : "A session is on. Connecting…") : "No session is on. When your DM starts one, you are connected by yourself.") + "</p>" + this.WHAT, ["Leave this campaign", "Close"], { html: 1, cls: "narrow", ready: (d) => $("footer .main", d).classList.remove("main") });
     if (r.b !== 0) return; const s = await Dlg.ask("Leave this campaign?", "Your DM stops seeing your numbers. To come back you need a new code. Your character stays as it is.", ["Leave", "Stay"], { cls: "narrow" }); if (s.b !== 0 || this.link !== l) return;
-    const told = !!this.line && this.line.send({ k: "leave" }), id = this.id; await this.forget(id); setTimeout(() => { if (this.id === id && !this.link) { if (this.line) this.line.end(); this.line = null; this.over = null; this.dm = false; this.bar(); Pwa.show(); } }, 400); toast(told ? "You have left the campaign." : "You have left. Your DM keeps your last numbers until they remove you, because there is no connection right now.");
+    const id = this.id, told = !!this.line && this.line.send({ k: "leave" }) && (await new Promise((ok) => { this.bye = ok; setTimeout(() => ok(false), 3000); })); this.bye = null; await this.forget(id); if (this.id === id) { if (this.line) this.line.end(); this.line = null; this.over = null; this.dm = false; this.bar(); } toast(told ? "You have left the campaign." : "You have left. Your DM keeps your last numbers until they remove you, because there is no connection right now.");
   },
   join() {
     const id = S.id, name = (plain(txt("PC Name")).trim() || "Unnamed character").slice(0, 40); let door = null, key = "", code = "", st = "ask", bad = "";
@@ -90,7 +93,7 @@ const Party = {
     }); draw(); return d;
   },
   act(k) {
-    if (k === "menu") return this.menu(); if (k === "info") return this.info(); if (k === "join") { this.over = null; this.bar(); return this.join(); } if (k === "ok") { this.over = null; return this.bar(); } if (k === "fill") return this.fill(); if (k === "run") return (S.ready ? Save.now() : Promise.resolve()).then(() => Live.go("dm"));
+    if (k === "menu") return this.menu(); if (k === "info") return this.info(); if (k === "join") { this.over = null; this.bar(); return this.join(); } if (k === "ok") { if (this.link) this.forget(this.id); this.over = null; return this.bar(); } if (k === "fill") return this.fill(); if (k === "run") return (S.ready ? Save.now() : Promise.resolve()).then(() => Live.go("dm"));
     if (k === "here" && this.line) { this.over = null; this.line.go(); return this.bar(); } if (k === "update") return Pwa.wait ? Pwa.go() : Pwa.check();
   },
   // the way in: in the menus, in Settings and on the start page. None of it is there while the live part is hidden
@@ -104,12 +107,12 @@ const Party = {
 { const f = UI.changed; UI.changed = function (...a) { f.apply(UI, a); Party.soon(); Party.bar(); }; }
 { const f = UI.draw; UI.draw = function () { f.call(UI); Party.soon(); }; } // conditions and effects are drawn without a change on the sheet
 { const f = Facts.now; Facts.now = async function () { const r = await f.call(Facts); if (r) Party.soon(); return r; }; }
-{ const f = Store.del; Store.del = function (st, k) { if (st === "chars" && (Live.on() || Live.get("linked", false))) { Party.forget(k); if (Party.id === k) Party.stop(); } return f.call(Store, st, k); }; }
+{ const f = Store.del; Store.del = function (st, k) { if (st === "chars" && (Live.on() || Live.get("linked", false))) { Party.forget(k); if (Party.id === k) { if (Party.line) Party.line.send({ k: "leave" }); Party.stop(); } } return f.call(Store, st, k); }; }
 { const f = moreSheet; moreSheet = () => (Live.on() ? f().replace("<h3>This app</h3>", () => "<h3>Live games</h3>" + Party.ways("pgo") + "<h3>This app</h3>") : f()); }
 { const f = Views.settings; Views.settings = () => (Live.on() ? '<section class="card pgm"><h3>Live games</h3><p>Share this character\'s numbers with your DM during a session, or run a game yourself.</p>' + Party.ways() + "</section>" : "") + f(); }
 Pwa.hold = () => Party.busy();
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (b) Promise.resolve(Party.act(b.dataset.pt)).catch(oops); });
-document.addEventListener("visibilitychange", () => { Party.still(); Party.back(); }); addEventListener("focus", () => Party.back()); setInterval(() => Party.still(), 5000);
+document.addEventListener("visibilitychange", () => { Party.still(); Party.back(); }); addEventListener("focus", () => Party.back()); setInterval(() => { Party.still(); Party.tick(); }, 5000);
 document.addEventListener("DOMContentLoaded", () => {
   const e = document.createElement("div"); e.id = "sess"; e.setAttribute("role", "status"); e.hidden = true; $("#vit").after(e); Party.look();
   if (Live.test) { const t = document.createElement("div"); t.className = "tcopy"; t.textContent = "Test copy"; document.body.append(t); }

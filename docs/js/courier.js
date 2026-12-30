@@ -3,7 +3,7 @@
    Everything that arrives is checked for kind, shape and size first, because the other device could send anything. */
 "use strict";
 const Courier = {
-  BIG: 16384, MOST: 400, WHO: /^[A-Za-z0-9_-]{1,40}$/, NAME: /^[0-9a-f]{8}$/, // BIG: letters in one change. MOST: changes waiting for one side
+  BIG: 16384, MOST: 400, WHO: /^(?!__proto__$)[A-Za-z0-9_-]{1,40}$/, NAME: /^[0-9a-f]{8}$/, // BIG: letters in one change. MOST: changes waiting for one side
   fresh() { return { e: crypto.randomUUID().slice(0, 8), n: {}, out: {}, got: {}, inbox: [] }; },
   own: (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined), // a side called "constructor" is not one we know
   is: (v, shape) => typeof v === "string" && shape.test(v),

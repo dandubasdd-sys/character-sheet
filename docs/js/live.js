@@ -58,7 +58,7 @@ const Union = {
 class Line {
   constructor(o) {
     Object.assign(this, { ws: null, up: false, upAt: 0, over: false, rx: 0, began: 0, tries: 0, due: 0, timer: 0, soft: 0, hid: document.hidden ? Date.now() : 0, said: "" }, o); this.beat = setInterval(() => this.look(), 1000);
-    this.ears = [[document, "visibilitychange", () => { if (document.hidden) this.hid = this.hid || Date.now(); else this.wake(); }], [window, "pagehide", () => { this.hid = this.hid || Date.now(); }], [window, "pageshow", () => this.wake()], [document, "resume", () => this.wake()], [window, "online", () => this.wake(true)], [window, "offline", () => this.ask(2000)]].concat(navigator.connection && navigator.connection.addEventListener ? [[navigator.connection, "change", () => this.wake(true)]] : []);
+    this.ears = [[document, "visibilitychange", () => { if (document.hidden) this.hid = this.hid || Date.now(); else this.wake(); }], [window, "pagehide", () => { this.hid = this.hid || Date.now(); }], [window, "pageshow", () => this.wake()], [document, "resume", () => this.wake()], [window, "online", () => this.wake(true)], [window, "offline", () => this.ask(2000)]]; const n = navigator.connection; let by = n && n.type; if (n && n.addEventListener) this.ears.push([n, "change", () => { if (n.type !== by) { by = n.type; this.wake(true); } }]); // it also speaks up when only its guess at the speed changes
     this.ears.forEach(([t, k, f]) => t.addEventListener(k, f)); this.go();
   }
   go() {
