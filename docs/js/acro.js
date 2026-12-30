@@ -496,6 +496,8 @@
     click: function (n, mods) { return top(function () { var f = fields[n]; if (!f) return; if (has(f, "D")) runSrc(f._.a.D, mkEvent(f, "Mouse Down", f._.v, mods), n + " (down)"); if (fields[n] && has(f, "U")) runSrc(f._.a.U, mkEvent(f, "Mouse Up", f._.v, mods), n + " (click)"); }); },
     setMany: function (list) { return top(function () { list.forEach(function (e) { var f = fields[e[0]]; if (f) { if (f.type === "checkbox") f.checkThisBox(0, !!e[1]); else setVal(f, e[1]); mark2(f); } }); pend = true; }); },
     hp: function (o) { var r = null, j = top(function () { r = hpStep(o); pend = true; }); return j.slice(0, -1) + ",\"hp\":" + JSON.stringify(r) + "}"; },
+    // what each of these would do, one after another, starting from the sheet as it is. Changes nothing
+    hpTry: function (o, l) { var s = hpLook(o); return JSON.stringify(l.map(function (x) { for (var k in o) if (x[k] === undefined) x[k] = o[k]; return hpWork(s, x); })); },
     exec: function (code) { return top(function () { runSrc(srcIdx(code), mkEvent(null, "Menu", ""), "menu"); }); },
     mark: function (path) { return top(function () { var b = G.bookmarkRoot; path.forEach(function (i) { b = b && b.children && b.children[i]; }); if (b) runMark(b); }); },
     query: function (code) { return JSON.stringify((0, eval)(code)); },
@@ -521,27 +523,36 @@
     }
   };
   // Hit points are read, worked out and written here in one step. The engine does one thing at a time, so two changes at the same moment both count.
-  // o: {c, t: the fields for current and temporary, max, ds: has death saves, and one of hit, heal, up (with base), cap, fail, back}
-  function hpStep(o) {
-    var C = fields[o.c], T = fields[o.t], nv = function (f) { return Math.max(0, parseFloat(f ? String(f._.v).replace(",", ".") : "") || 0); }, blank = !C || String(C._.v) === "", max = o.max || 0;
-    var h = blank ? max : nv(C), t = nv(T), h1 = h, t1 = t, on = [], off = [], over = 0, D = "Death Save ", box = function (n) { return !!(fields[n] && fields[n].isBoxChecked()); }, r = { h0: h, t0: t, blank: blank, none: blank && !max };
-    var put = function (n, v) { if (!fields[n] || box(n) === v) return; fields[n].checkThisBox(0, v); mark2(fields[n]); (v ? on : off).push(n); }, clear = function () { if (o.ds) [1, 2, 3].forEach(function (i) { put(D + "Success" + i, false); put(D + "Fail" + i, false); }); };
-    var fail = function (k) { if (o.ds) for (var i = 1; i <= 3 && k; i++) if (!box(D + "Fail" + i)) { put(D + "Fail" + i, true); k--; } };
+  // o: {c, t: the fields for current and temporary, max, ds: has death saves, and one of hit (with crit), heal, temp (with keep: the larger of the two), up (with base), cap, fail, back}
+  var DS = [1, 2, 3].reduce(function (l, i) { return l.concat("Death Save Success" + i, "Death Save Fail" + i); }, []);
+  function hpLook(o) {
+    var C = fields[o.c], T = fields[o.t], nv = function (f) { return Math.max(0, parseFloat(f ? String(f._.v).replace(",", ".") : "") || 0); }, s = { blank: !C || String(C._.v) === "", h: nv(C), t: nv(T), b: {} };
+    DS.forEach(function (n) { if (fields[n]) s.b[n] = !!fields[n].isBoxChecked(); }); return s;
+  }
+  // works one change out on s, which is what hpLook read. It touches no field, so it can also say beforehand what a change would do. s.v: what the box for hit points has to say, if that changes
+  function hpWork(s, o) {
+    var max = o.max || 0, blank = s.blank, h = blank ? max : s.h, t = s.t, h1 = h, t1 = t, on = [], off = [], over = 0, D = "Death Save ", r = { h0: h, t0: t, blank: blank, none: blank && !max };
+    var put = function (n, v) { if (s.b[n] === undefined || s.b[n] === v) return; s.b[n] = v; s.puts.push([n, v]); (v ? on : off).push(n); }, clear = function () { if (o.ds) [1, 2, 3].forEach(function (i) { put(D + "Success" + i, false); put(D + "Fail" + i, false); }); };
+    var fail = function (k) { if (o.ds) for (var i = 1; i <= 3 && k; i++) if (!s.b[D + "Fail" + i]) { put(D + "Fail" + i, true); k--; } }; s.puts = []; s.v = undefined;
     if (o.hit) {
       var a = Math.min(t, o.hit), rest = o.hit - a; t1 = t - a; h1 = Math.max(0, h - rest); r.rest = rest;
-      if (max && rest) { over = rest - h; r.dies = over >= max; if (r.dies) fail(3); else if (!h && !box(D + "Fail3")) { if (box(D + "Success3")) clear(); fail(1); r.fail = 1; } }
+      if (max && rest) { over = rest - h; r.dies = over >= max; if (r.dies) fail(3); else if (!h && !s.b[D + "Fail3"]) { if (s.b[D + "Success3"]) clear(); fail(o.crit ? 2 : 1); r.fail = 1; } }
     }
     if (o.fail) fail(o.fail);
     if (o.heal) { h1 = Math.min(max || 9999, h + o.heal); if (!h && h1) clear(); }
+    if (o.temp !== undefined) t1 = o.keep ? Math.max(t, o.temp) : o.temp;
     if (o.up) { h1 = (blank ? o.base : h) + o.up; if (!h && h1) clear(); }
     if (o.cap !== undefined && !blank) h1 = Math.min(h, o.cap);
     if (o.back) { // undo: gives back what one change took, whatever has happened since
-      var b = o.back; h1 = Math.max(0, Math.min(max || 9999, h + (b.hp || 0))); if (b.t0 !== b.t1) t1 = t <= b.t1 ? t + b.t0 - b.t1 : Math.max(t, b.t0);
+      var b = o.back; h1 = Math.max(0, Math.min(max || 9999, h + (b.hp || 0))); if (b.t0 !== b.t1) t1 = t <= b.t1 ? Math.max(0, t + b.t0 - b.t1) : Math.max(t, b.t0);
       (b.on || []).forEach(function (n) { put(n, false); }); if (h1) clear(); else (b.off || []).forEach(function (n) { put(n, true); });
     }
-    if (h1 !== h || (blank && o.up)) { var v = o.back && o.back.blank && h1 === max ? "" : String(h1); setVal(C, v); mark2(C); }
-    if (t1 !== t) { setVal(T, t1 || ""); mark2(T); }
-    r.h1 = h1; r.t1 = t1; r.hp = h1 - h; r.on = on; r.off = off; r.dead = !!o.ds && box(D + "Fail3"); return r;
+    if (h1 !== h || (blank && o.up)) { s.v = o.back && o.back.blank && h1 === max ? "" : String(h1); s.blank = s.v === ""; s.h = h1; }
+    s.t = t1; r.h1 = h1; r.t1 = t1; r.hp = h1 - h; r.on = on; r.off = off; r.dead = !!o.ds && !!s.b[D + "Fail3"]; return r;
+  }
+  function hpStep(o) {
+    var s = hpLook(o), t = s.t, r = hpWork(s, o); s.puts.forEach(function (p) { fields[p[0]].checkThisBox(0, p[1]); mark2(fields[p[0]]); });
+    if (s.v !== undefined && fields[o.c]) { setVal(fields[o.c], s.v); mark2(fields[o.c]); } if (s.t !== t && fields[o.t]) { setVal(fields[o.t], s.t || ""); mark2(fields[o.t]); } return r;
   }
   function mark2(f) { f._.force = 1; if (fields[f.name]) dirty[f.name] = (dirty[f.name] || 0) | V; }
 })(globalThis);

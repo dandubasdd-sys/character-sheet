@@ -100,7 +100,7 @@ const Save = {
       if (last && last.label === lab && Date.now() - last.t < 90000) { last.delta = delta; last.t = Date.now(); last.x = x1; } else h.push({ t: Date.now(), label: lab, delta, x: x1 });
       while (h.length > 30) h.splice(1, 1);
       await Store.put("snaps", id, h); this.show("saved");
-    } catch (e) { console.error(e); this.show("failed"); }
+    } catch (e) { console.error(e); if (id === S.id) S.sig = ""; this.show("failed"); } // what was not saved is not to be taken for saved the next time
   }
 };
 // Very long values (imported source books) are kept once, not in every saved point.

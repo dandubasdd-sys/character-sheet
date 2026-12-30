@@ -128,7 +128,10 @@ function defenses(type) { // {m: multiplier, why: [], ask: "text of a resistance
   if (res) { o.m = 0.5; o.ask = ""; } if (c[type] === "v") { o.v = 1; o.why.push("vulnerable"); } return o;
 }
 // one change to hit points, done inside the engine (hpStep in acro.js); gives back what it did, in amounts
-const hpRun = async (label, o) => { const r = await Eng.run(label, "hp", Object.assign({ c: "HP Current", t: "HP Temp", max: hpMax(), ds: 1 }, o)); return r && r.hp; };
+const hpHow = () => ({ c: "HP Current", t: "HP Temp", max: hpMax(), ds: 1 });
+const hpRun = async (label, o) => { const r = await Eng.run(label, "hp", Object.assign(hpHow(), o)); return r && r.hp; };
+// what each of these changes would do, one after another. Changes nothing
+const hpSee = async (l) => JSON.parse(await Eng.raw("hpTry", hpHow(), l));
 const hpBack = (r) => ({ hp: -r.hp, t0: r.t0, t1: r.t1, on: r.on, off: r.off, blank: r.blank });
 // what a hit comes to after defenses. parts: [{n, type, yes: a resistance with a condition applies}]. Asks nothing and changes nothing; ask lists what only the player knows
 function weigh(parts) {
@@ -139,19 +142,23 @@ function weigh(parts) {
 async function hurt(n, type) {
   const parts = [{ n, type }], id = S.id, nm = type ? (DMG.find((t) => t[0] === type) || ["", ""])[1].toLowerCase() + " " : ""; let w = weigh(parts);
   for (const [p, t] of w.ask) { const r = await Dlg.ask("Does your resistance apply?", "Your sheet lists: " + t, ["Yes, take half", "No, take all", "Cancel"], { cls: "narrow stackb" }); if (r.b === 2) return; p.yes = r.b === 0; } if (w.ask.length) w = weigh(parts);
-  const took = w.took, what = "Took " + took + " " + nm + "damage"; let r = took ? await hpRun(what, { hit: took }) : null, msg = what + (took !== n ? " instead of " + n + " (" + w.why.join(", ") + ")" : ""), lost = ""; if (took && !r) return;
+  const took = w.took, what = "Took " + took + " " + nm + "damage"; let r = took ? await hpRun(what, { hit: took }) : null, msg = what + (took !== n ? " instead of " + n + " (" + w.why.join(", ") + ")" : ""); if (took && !r) return;
   if (!r) return toast(msg + ".");
-  const conc = S.x.conc, fx = fxOn().filter((f) => f.mine), back = [hpBack(r)], acts = [["Undo", async () => {
-    if (S.id !== id) return; if (lost && !S.x.conc) { S.x.conc = lost; fx.forEach((f) => { if (!fxOn().some((x) => x.n === f.n)) fxOn().push(f); }); } while (back.length) await hpRun("Undid damage", { back: back.pop() });
-  }]];
+  const cc = hitConc(r, took), back = [hpBack(r)], acts = [["Undo", async () => { if (S.id !== id) return; concBack(cc); while (back.length) await hpRun("Undid damage", { back: back.pop() }); }]];
   if (r.none) acts[0] = ["Set maximum", () => ACT.hpmax()];
-  const died = (d) => (d ? " That is the third failed death save." : ""); msg += r.none ? ", but the sheet has no hit points to take it from." : r.h0 || !r.rest ? "." : r.dies || r.fail ? " at 0 hit points." : ".";
-  if (r.dies) msg += r.h0 ? " Down at 0, and the damage left over is as much as your maximum hit points, which kills outright." : " That is as much as your maximum hit points, which kills outright.";
-  else if (r.fail) { msg += " One failed death save." + died(r.dead); if (!r.dead) acts.unshift(["Critical hit", async () => { const c = await hpRun("Critical hit at 0 hit points", { fail: 1 }); if (!c) return; back.push(hpBack(c)); toast("A critical hit is two failed death saves." + died(c.dead), [acts[acts.length - 1]]); }]); }
-  else if (r.h0 && !r.h1) msg += " Down at 0 hit points.";
-  if (!r.h1 && !r.none && conc) { lost = endConc(true); msg += " Concentration on " + lost + " ends."; extras("Down at 0"); }
-  else if (conc && rule("conc")) { const dc = Math.min(n24() ? 30 : 1e9, Math.max(10, Math.floor(took / 2))); msg += " Concentration on " + conc + ": Con save" + concTxt() + ", DC " + dc + "."; acts.unshift(["Roll save", () => concSave(dc)]); }
+  msg += hitText(r); if (r.fail && !r.dies && !r.dead) acts.unshift(["Critical hit", async () => { const c = await hpRun("Critical hit at 0 hit points", { fail: 1 }); if (!c) return; back.push(hpBack(c)); toast("A critical hit is two failed death saves." + thirdFail(c.dead), [acts[acts.length - 1]]); }]);
+  if (cc.lost) { msg += " Concentration on " + cc.lost + " ends."; extras("Down at 0"); }
+  else if (cc.dc) { msg += " Concentration on " + cc.on + ": Con save" + concTxt() + ", DC " + cc.dc + "."; acts.unshift(["Roll save", () => concSave(cc.dc)]); }
   toast(msg, acts);
+}
+// What a hit does besides the numbers: at 0 hit points concentration ends, otherwise there may be a save to keep it. It asks nothing and waits for nothing, so it is saved together with the hit. concBack gives back what was lost
+function hitConc(r, took) { const c = S.x.conc, fx = fxOn().filter((f) => f.mine); if (!c) return {}; if (!r.h1 && !r.none) return { lost: endConc(true), fx }; return rule("conc") ? { on: c, dc: Math.min(n24() ? 30 : 1e9, Math.max(10, Math.floor(took / 2))) } : {}; }
+function concBack(c) { if (!c.lost || S.x.conc) return; S.x.conc = c.lost; (c.fx || []).forEach((f) => { if (!fxOn().some((x) => x.n === f.n)) fxOn().push(f); }); }
+const thirdFail = (d) => (d ? " That is the third failed death save." : "");
+// how the hit went, to follow "Took 12 damage"
+function hitText(r, crit) {
+  const o = r.none ? ", but the sheet has no hit points to take it from." : r.h0 || !r.rest ? "." : r.dies || r.fail ? " at 0 hit points." : "."; if (r.dies) return o + (r.h0 ? " Down at 0, and the damage left over is as much as your maximum hit points, which kills outright." : " That is as much as your maximum hit points, which kills outright.");
+  return o + (r.fail ? (crit ? " Two failed death saves, because it was a critical hit." : " One failed death save.") + thirdFail(r.dead) : r.h0 && !r.h1 ? " Down at 0 hit points." : "");
 }
 // what the save to keep concentration adds, when that differs from an ordinary Constitution save
 function concTxt() { const m = mods("save", "Con", { conc: 1 }), o = mods("save", "Con"); if (m.fail || (m.add.length === o.add.length && m.net === o.net)) return ""; return " " + dstr(fv([num("Con ST Mod")].concat(m.add.map((x) => x[1])).map((v) => (/^-/.test(String(v)) ? v : "+" + v)).join(""))) + (m.net > 0 ? " with advantage" : m.net < 0 ? " with disadvantage" : ""); }
