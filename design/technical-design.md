@@ -269,7 +269,7 @@ An ally’s word is worked out on your laptop: Unhurt, Hurt, Bloodied at half HP
 **Hidden monsters can give themselves away** in ways a list of fields doesn’t catch. These are handled too:
 
 - Numbering: players would notice Goblin 1, 2 and 4. So a monster gets its number when it is first shown, on both screens, and until then yours says “hidden”.
-- Turns: players read “The DM is up” on every monster’s turn, hidden or not (decided 30 December). The names are still in the turn order.
+- Turns: players read “The DM is up” on every monster’s turn, hidden or not (decided 30 December). The names are still in the turn order. **This isn’t airtight:** when a hidden monster acts between two players and no monster they can see stands there, “The DM is up” appears where the order shows nobody. The DM can be up for other reasons, but a sharp player may guess.
 - Falling: a monster at 0 HP looks the same to players, and keeps its place, until you press **Tell the players it’s down** (decided 30 December).
 - Timing: players’ copy goes out only when something in it has changed, so damage to a monster sends nothing.
 - Damage: a hit from someone hidden arrives as “Something hits you”.

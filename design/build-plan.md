@@ -10,7 +10,7 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the practice fight |
 | 1c. Live party | **Done.** The owner tried it at the test address on 30 December, with an Android phone and a Windows PC as players and his Mac as the DM, and every step worked. Not yet released |
 | 1d. One change, all the way there and back | Built on 30 December, and all 39 checks pass, including the fault test with the real `hpRun` on both sample sheets. A second look found ten faults; all are fixed and have a check. It also held at the test address (17 of 17). **The owner has not tried it yet, and no real phone has.** On 30 December he chose to go on with step 2 first. Try it before the practice fight. Not yet released |
-| 2. Turns and monsters | Being built. The plan was agreed with the owner on 30 December. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
+| 2. Turns and monsters | Built on 30 December, and all 46 checks pass. One DM and seven players got through three rounds with every sheet right. A second look found eleven things: ten are fixed and have a check, and one stays as the owner chose it (see "The DM is up" under "What the owner decided on 30 December"). It also held at the test address, including a campaign made in the version before. **The owner has not tried it yet, and no real phone has.** Try it together with 1d, before the practice fight. Not yet released |
 | 3. Checks, undo and the practice fight | Not started |
 
 ## What has to be ready for 8 January
@@ -280,6 +280,10 @@ Two more are not kept, because only the newest matters: `card` (a player's live 
 - **Monster initiative** is rolled once per kind by default, and someone added later joins its kind.
 - **Damage that depends on something** ("if the attack roll had Advantage") is a tick beside the attack, and is ticked with advantage.
 - `Live.FIGHTS` in `src/live.js` hides **New fight**, if fights turn out not to be ready for the release.
+- **Next turn ends the turn that was on the DM's screen when it was pressed,** and does nothing for 0.9 seconds after a player ended their own. Without this, both ending the same turn skipped whoever came next.
+- **A question for initiative that the player closed** stays as a line in their bar, and no longer holds up the hits behind it. An open turn order closes by itself when something has to be answered.
+- **Ask for initiative** appears in the order when a player has no number and hasn't been asked, as in a fight set up before the session began.
+- **New fight in an older window** opens the fight that is already going on, instead of replacing it.
 
 ## Step 3: checks, undo and the practice fight
 
@@ -350,7 +354,7 @@ Checked on 29 December 2026 against Cloudflare's [rules for Durable Objects](htt
 | "Before the session" | Yes, for the last three sessions |
 | One amount to several players at once | Yes, in step 1d, built last |
 | A monster at 0 HP | Players see nothing until the DM presses a button. Until then its turn still comes round, because a skipped turn would give it away. After that it reads "Down" and is skipped |
-| Whose turn it is, for monsters | Players always read "The DM is up", whichever monster acts, so nothing gives a hidden one away. The names stay in the turn order |
+| Whose turn it is, for monsters | Players always read "The DM is up", whichever monster acts, so a hidden one doesn't stand out. The names stay in the turn order. It isn't airtight: the technical design says when a player could guess |
 
 Nothing is waiting for him.
 
