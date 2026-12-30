@@ -16,7 +16,7 @@ A web app that plays a D&D character from the player's own MPMB character sheet 
 4. **This repository is public.** Never commit PDFs, character names, players' names, campaign names, monsters from the owner's story, problem reports, keys or passwords. Tests and pictures use invented names. `tools/guard.mjs` checks every commit against `private/never-public.txt`: add new names there as they come up.
 5. **Never lose a character.** Browser storage is tied to the web address, so the address and the database names stay as they are. Don't raise the version of the `sheet-tracker` database; new data goes in a new database.
 6. **Keep the look.** Ink-framed panels, crimson only for what is selected or urgent, Grenze headings, Alegreya Sans text, light and dark. Buttons on phones are at least 44 px tall. Colour never carries meaning alone.
-7. **Three versions stay in step:** the party version (`docs/`), the Claude version (`out/claude/`) and the offline file (`out/Sheet-tracker.html`). The live part goes only in the party version.
+7. **Three versions stay in step:** the party version (`docs/`), the Claude version (`out/claude/`) and the offline file (`out/Sheet-tracker.html`). The live part goes only in the party version. Until after 8 January 2027 the Claude version stays at 1.4, except for a fix that could lose data.
 
 ## Commands
 
@@ -48,7 +48,7 @@ Checks need `private/samples/sample-a.pdf` and `sample-b.pdf`, and are skipped w
 | Problem reports, and the record of recent steps | `src/report.js`, `src/log.js` |
 
 - Field values: `val(name)` raw, `txt(name)` as shown, `num(name)`, `on(name)`. Change them with `setF`, `setMany` or `exec`, which run in the engine, redraw and save.
-- What the PDF has no place for lives in `S.x` (conditions, effects `S.x.fx`, concentration `S.x.conc`, own effects, dice rules). It is saved with the character and inside the exported PDF. Never put keys there, and keep live-session data out. The one exception, the results of live changes until the DM has confirmed them, is explained in the build plan.
+- What the PDF has no place for lives in `S.x` (conditions, effects `S.x.fx`, concentration `S.x.conc`, own effects, dice rules). It is saved with the character and inside the exported PDF. Never put keys there, and keep live-session data out. The one exception, `S.x.live`, holds what the last 40 live changes did, in amounts and without names. The build plan explains it under "Easy to get wrong".
 - Numbers with effects: `mods(kind, key)`, `acNow()`, `speedNow()`, `hpMax()`, `passive(skill)`.
 - Hit points change only through `hpRun(label, {hit | heal | up | cap | fail | back})`. It works inside the engine in one step and returns what changed, in amounts. `weigh(parts)` works out a hit after resistances without asking or changing anything. `hpBack(result)` is the undo.
 - Saves run one at a time through `Save.now()`. The sheet and `S.x` are taken at the same moment; keep it that way.

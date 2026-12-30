@@ -9,7 +9,7 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | 1a. The relay | Done, and running on Cloudflare |
 | 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the practice fight |
 | 1c. Live party | **Done.** The owner tried it at the test address on 30 December, with an Android phone and a Windows PC as players and his Mac as the DM, and every step worked. Not yet released |
-| 1d. One change, all the way there and back | Not started |
+| 1d. One change, all the way there and back | Being built. The plan was agreed with the owner on 30 December |
 | 2. Turns and monsters | Not started. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
 | 3. Checks, undo and the practice fight | Not started |
 
@@ -197,12 +197,12 @@ The owner's own try, the same day: joining with the code, damage showing on the 
 
 This is where a mistake would hurt most, because it writes to real characters. So it comes before turns and monsters, not after them. Start with a single hit: typed on the Mac, answered on a phone, taken by a real sheet, shown on the Mac. Add the rest only when that survives the faults.
 
-- Damage, healing, temporary HP and conditions, sent from a player's tile.
+- Damage, healing, temporary HP and conditions, sent from a player's tile. One amount can go to several players at once **(agreed 30 December)**: each gets their own prompt. Built last, once single changes have passed their checks.
 - Prompts on the player's side, one at a time, oldest first: **Take**, **Half**, **Change**.
 - Applying a change: `weigh(parts)`, then `hpRun`, then store the result in the sheet in the same moment `hpRun` returns, before anything else is awaited. The part of `hurt()` that ends concentration and offers the save has to be shared, not copied.
-- Push a waiting change through. Take back one that was sent.
+- Push a waiting change through. Take back one that was sent. A change nobody has answered waits until the DM pushes it through **(agreed 30 December)**. It never goes through by itself.
 - "While you were away": one list, the final HP shown, **Accept all**.
-- **A way back for the player (proposal).** When a session starts, save a restore point named "Before the session", using the history the app already keeps, and don't let it be trimmed until the next session starts. It has to put back `S.x` as well as the sheet.
+- **A way back for the player (agreed 30 December).** When a session starts, save a restore point named "Before the session", using the history the app already keeps. The last three are never trimmed. Nothing live is applied before it is saved. It has to put back `S.x` as well as the sheet.
 - The messages are in the table under step 2.
 
 **Done when**
@@ -256,7 +256,7 @@ Two more are not kept, because only the newest matters: `card` (a player's live 
 - Setting up a fight ahead of time and starting it later.
 - Backup file: offered at the start of a session as well as the end, because the fight lives on one laptop. Save it, and open it on another laptop. Opening it starts a new `e`, and what was still waiting is counted again from 1.
 - Keep the screen on during a fight. Vibrate where the device can.
-- **The new name:** Character Union Manager, short label **Union**, in the manifest, the page title and the start page. The address stays. Release it by itself after the first session **(proposal)**: a renamed icon on game night looks like a missing app.
+- **The new name:** Character Union Manager, short label **Union**, in the manifest, the page title and the start page. The address stays. Release it by itself a week after the first session **(agreed 30 December)**: a renamed icon on game night looks like a missing app.
 
 **Done when** the whole-session test passes, including a reload in the middle of a prompt, and then the practice fight: three rounds, at least four real devices, one dropping out, and every sheet right at the end.
 
@@ -308,15 +308,17 @@ Checked on 29 December 2026 against Cloudflare's [rules for Durable Objects](htt
 | Cloudflare's own test plugin, TypeScript | Our own checks with real connections, plain JavaScript | They test the whole path, and the project has no TypeScript |
 | Checks run by GitHub | `tools/guard.mjs` before every commit and push | The full checks need private character sheets |
 
-## Decisions waiting for the owner
+## What the owner decided on 30 December
 
-Built the first way unless he says otherwise.
+| Question | Decision |
+| --- | --- |
+| A player hasn't answered a hit by the end of the next turn | It waits until the DM pushes it through |
+| The new name | A week after the first session |
+| The Claude version during these ten days | Stays at 1.4 until after 8 January, except for anything that could lose data |
+| "Before the session" | Yes, for the last three sessions |
+| One amount to several players at once | Yes, in step 1d, built last |
 
-| Question | Plan for now | The other way |
-| --- | --- | --- |
-| A player hasn't answered a hit by the end of the next turn | It waits until the DM pushes it through | It goes through by itself, with a notice and **Undo** |
-| The new name | A week after the first session | With release 1 |
-| The Claude version during these ten days | Gets every sheet change, as now | Stays at 1.4 until after 8 January, except for anything that could lose data |
+Nothing is waiting for him.
 
 ## Easy to get wrong
 
@@ -325,6 +327,6 @@ Built the first way unless he says otherwise.
 - **`dm.html` shares files with the player side.** Those files expect the player's page. Check what each one touches when it loads before adding it.
 - **An update must not reload the page during a session.** `Pwa.hold()` on the player's side and `G.live` on the DM's stop it. `test/live-update.mjs` checks both.
 - **A message can go into a dead connection without an error.** So each time the relay says who is here, the DM's screen greets everyone with `view`, and that makes each device resend its `card`. Three faults like this turned up in 1c. In 1d the courier does the same job for changes.
-- **Results of live changes are the one exception to keeping live data out of `S.x`.** They have to be saved in the same write as the HP. Remove each one when the DM has confirmed it, and leave them out of the exported PDF (`makePdf` in `core.js`) and of problem reports.
+- **Results of live changes are the one exception to keeping live data out of `S.x`.** They have to be saved in the same write as the HP. The last 40 stay in `S.x.live`, amounts only and no names, even after the DM has confirmed them: if a player goes back to an older copy, they are how the sheet knows whether a hit is still in it, and so whether an undo has anything to give back. Leave them out of the exported PDF (`makePdf` in `core.js`) and of problem reports.
 - **Wake lock and vibration need a tap first** on some devices.
 - **Names come from other people's devices.** Always put them through `esc()`, or let Preact do it.

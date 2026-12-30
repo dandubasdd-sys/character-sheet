@@ -130,7 +130,7 @@ The answer lists what changed, in amounts, and undo gives those amounts back. Te
 
 | Where | What | How long |
 | --- | --- | --- |
-| Player’s device, in the sheet | The sheet, as now. New: the result of any change whose answer hasn’t been confirmed yet. It is left out of the exported PDF and of problem reports | Seconds, usually |
+| Player’s device, in the sheet | The sheet, as now. New: what each of the last 40 live changes did, in amounts and without names. It is left out of the exported PDF and of problem reports | Until 40 newer ones have come |
 | Player’s device, kept separately | Which campaign each character belongs to, this device’s own key, and messages waiting to go out or be answered | Until they leave the campaign |
 | DM’s laptop | Campaigns, the party list, encounters, your own monsters, the current fight and its last 100 steps, each player’s last known numbers, and messages waiting to go out | Until you delete them |
 | A backup file on the DM’s laptop | Everything in the row above except the keys, offered at the start and end of each session | Until you delete it |
@@ -415,7 +415,7 @@ The app takes the name **Character Union Manager** around release 1. The web add
 
 ### The other two versions
 
-The Claude version and the single offline file keep getting every sheet improvement. They leave out the live part, because neither can connect to the relay.
+The Claude version and the single offline file leave out the live part, because neither can connect to the relay. The offline file keeps getting every sheet improvement. The Claude version stays at 1.4 until after 8 January, except for anything that could lose data, and then catches up.
 
 ## Testing
 
