@@ -1,6 +1,6 @@
 /* fight.js: only on the DM's page. The rules of a fight: who acts when, what damage does to a monster, what is hidden, and what players may know. No screen, no network, no clock and no dice: whoever calls it hands over ids and rolls.
    Every action takes a fight and gives back the next one, or null if there is nothing to do. The one it was given is never changed.
-   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, n: how many steps, past: the last ones, for Undo}
+   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, n: how many steps, past: the last ones, for Undo: {n, w: what it did, in words, s: the fight before it, to: what it sent to players' sheets, seat → {id: the change, w: in words}}}
    Everyone in it, x:  {id, k: "p" a player with a sheet, "s" a simple entry, "m" a monster, "a" an ally; name, no: its number, let: its letter while it is hidden, hid, ini, bon, dex, acted: the last round it had a turn in, late: the round it came in the middle of, until it has a number, ask: the question for a player's initiative}
      players: seat, and nothing else, because their numbers live on their sheet. The others: hp, max, temp, ac, cond, note, def: {r, i, v} (resists, immune, vulnerable), b: which stat block, out: players know it is down, word: the DM's own word for an ally */
 "use strict";
@@ -71,7 +71,11 @@ const Fight = {
     if (!f || !Object.prototype.hasOwnProperty.call(this.DO, a.t)) return null; const { past, ...rest } = f, g = structuredClone(rest); g.past = past; if (f.st === "set" && a.t === "go") this.count(g); const w = this.DO[a.t](g, a); if (!w) return null; g.n++; if (g.st === "set") this.count(g);
     if (f.st === "on" && a.t !== "name" && a.t !== "over") g.past = past.concat({ n: g.n, w, s: JSON.stringify(this.core(f)) }).slice(-this.PAST); return g;
   },
-  last: (f) => (f && f.past.length ? f.past[f.past.length - 1] : null),
+  last: (f) => (f && f.past.length ? f.past[f.past.length - 1] : null), said: (p) => [...Object.values(p.to || {}).map((x) => x.w), p.w].filter(Boolean).join(", "),
+  // Something went to players' sheets, to: seat → {id, w}. It belongs to the step that was just made (made), or is a step of its own
+  sent(f, to, made) { if (f.st !== "on" || !Object.keys(to).length) return f; const p = this.last(f); if (made && p && p.n === f.n) return { ...f, past: f.past.slice(0, -1).concat({ ...p, to }) }; const n = f.n + 1; return { ...f, n, past: f.past.concat({ n, w: "", s: JSON.stringify(this.core(f)), to }).slice(-this.PAST) }; },
+  // Those changes were undone another way, so Undo has nothing more to do with them. A step that did nothing else goes. now: the change that was sent in place of the first. null if no step has them
+  taken(f, ids, now) { let hit = false; const past = f.past.map((p) => { if (!p.to || !Object.values(p.to).some((x) => ids.includes(x.id))) return p; hit = true; const to = {}; for (const [s, x] of Object.entries(p.to)) if (!ids.includes(x.id)) to[s] = x; else if (now) to[s] = { ...x, id: now }; const { to: _, ...q } = p; return Object.keys(to).length ? { ...q, to } : q; }).filter((p) => p.w || p.to); return hit ? { ...f, past } : null; },
   // n: the step that was on the button. If something else has happened since, nothing is undone
   undo(f, n) { const p = this.last(f); if (!p || p.n !== n) return null; return { ...f, ...JSON.parse(p.s), n: f.n + 1, past: f.past.slice(0, -1) }; },
 

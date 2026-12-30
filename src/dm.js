@@ -37,17 +37,18 @@ const G = {
   // the newest thing for this player goes out
   off(r, id) { this.last[id] = Date.now(); if (this.line) this.line.send(Courier.pack(r.c, id, r.c.out[id].at(-1))); this.draw(); },
   // puts a waiting change through (push), or takes one back (undo)
-  order(id, x, t) { return this.queue(async () => { let n = ""; const r = await this.post(id, (r) => (n = Post.order(r, id, x, t)) !== "" && undefined); if (r && n) this.off(r, id); else this.draw(); }); },
+  // one that is taken back here comes off its step in the fight, so that Undo doesn't do it again
+  order(id, x, t) { return this.queue(async () => { let n = "", g = null; const out = await this.record([id], (r) => (n = Post.order(r, id, x, t)) !== "" && undefined, () => (g = n && t === "undo" && B.f ? Fight.taken(B.f, [x]) : null)), r = out && out[id]; if (r && g) B.f = g; if (r && n) this.off(r, id); else this.draw(); }); },
   // the player asked to undo something, and the answer is no
   leave(id, x) { return this.queue(async () => { await this.post(id, (r) => { const y = r.l.find((y) => y.id === x.id); if (!y) return false; delete y.ask; }); this.draw(); }); },
   // what they never answered on their old device, once more. The old one goes off the list in the same write, so pressing twice sends it once
-  resend(id, x) { return this.queue(async () => { let n = ""; const r = await this.post(id, (r) => { if (!r.l.some((y) => y.id === x.id && y.lost)) return false; n = Post.give(r, id, x.b); if (!n) return false; r.l = r.l.filter((y) => y.id !== x.id); }); if (r && n) this.off(r, id); else this.draw(); }); },
+  resend(id, x) { return this.queue(async () => { let n = "", g = null; const out = await this.record([id], (r) => { if (!r.l.some((y) => y.id === x.id && y.lost)) return false; n = Post.give(r, id, x.b); if (!n) return false; r.l = r.l.filter((y) => y.id !== x.id); }, () => (g = n && B.f ? Fight.taken(B.f, [x.id], n) : null)), r = out && out[id]; if (r && g) B.f = g; if (r && n) this.off(r, id); else this.draw(); }); },
   // everything that player's device has not confirmed: after every new connection, and then only if nothing was confirmed for a while
   flush(id) { const r = this.posts[id]; if (!r || !this.line) return; this.last[id] = Date.now(); for (const m of Courier.waiting(r.c, id).slice(0, 40)) this.line.send(Courier.pack(r.c, id, m)); },
   nudge() { if (this.live && this.st === "up") for (const id of this.here) if (this.posts[id] && Courier.waiting(this.posts[id].c, id).length && Date.now() - (this.last[id] || 0) > 4000) this.flush(id); },
   async arrived(m) {
     const id = m.from; if (typeof id !== "string" || !Object.prototype.hasOwnProperty.call(this.seats, id)) return; if (m.k === "ok") { await this.post(id, (r) => Courier.ok(r.c, m)); this.last[id] = Date.now(); return; }
-    let k = "", g = null; const out = await this.record([id], (r) => (k = Post.heard(r, m, (b) => { g = B.heard(id, b); })) === "new" && undefined, () => g), r = out && out[id]; if (r && g) { B.f = g; B.tell(); } if (r && (k === "new" || k === "again")) this.line.send(Courier.answer(r.c, id));
+    let k = "", g = null, un = []; const out = await this.record([id], (r) => { k = Post.heard(r, m, (b) => { g = B.heard(id, b); }); un = r.l.filter((x) => x.z).map((x) => x.id); return k === "new" && undefined; }, () => (g = (B.f && un.length && Fight.taken(g || B.f, un)) || g)), r = out && out[id]; /* un: what they undid themselves comes off its step in the fight */ if (r && g) { B.f = g; B.tell(); } if (r && (k === "new" || k === "again")) this.line.send(Courier.answer(r.c, id));
   },
 
   // ---------- the connection ----------
@@ -159,7 +160,7 @@ const Types = ({ n }) => html`<select name=${n} aria-label="Damage type"><option
 const Send = ({ s }) => {
   // others: who else gets the same thing. Each has their own prompt and answers for themselves. The ticks go after every send, so the next hit isn't for all of them by mistake
   const c = s.card, isDown = (x) => !!x.card && x.card.hp.m > 0 && x.card.hp.c <= 0, down = isDown(s), others = Object.values(G.seats).filter((x) => x !== s && !x.gone && !G.wait[x.id]).sort((a, b) => a.t - b.t);
-  const all = (f, b) => { const to = new FormData(f).getAll("to"); for (const x of [s].concat(others.filter((x) => to.includes(x.id)))) { const y = b(x); if (y) G.give(x.id, y); } for (const e of f.querySelectorAll("[name=to]")) e.checked = false; }, go = (f, t) => {
+  const all = (f, b) => { const to = new FormData(f).getAll("to"), l = [s].concat(others.filter((x) => to.includes(x.id))).map((x) => [x.id, b(x)]).filter(([, y]) => y); if (B.on && B.f.st === "on") { if (l.length) B.act(null, Object.fromEntries(l)); } /* one step in the fight, so that Undo reaches all of them */ else for (const [id, y] of l) G.give(id, y); for (const e of f.querySelectorAll("[name=to]")) e.checked = false; }, go = (f, t) => {
     const v = (k) => String(new FormData(f).get(k) || "").trim(), amt = (k) => (/^[1-9]\d{0,3}$/.test(v(k)) ? Number(v(k)) : 0), n = amt("n"), n2 = t === "hit" && v("n2") ? amt("n2") : -1; if (!n) return f.elements.n.focus(); if (!n2) return f.elements.n2.focus(); const by = Live.text(60)(v("by")) || B.by() || undefined;
     all(f, (x) => (t === "hit" ? { t, by, parts: [{ n, type: v("type") }].concat(n2 > 0 ? [{ n: n2, type: v("type2") }] : []), ...(isDown(x) && v("crit") ? { crit: true } : {}) } : { t, by, n })); for (const k of ["n", "n2"]) if (f.elements[k]) f.elements[k].value = ""; if (f.elements.crit) f.elements.crit.checked = false; f.elements.n.focus();
   }, b = (t, w, cls) => html`<button type="button" class=${cls} onClick=${(e) => go(e.target.form, t)}>${w}</button>`;
