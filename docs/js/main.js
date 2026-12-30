@@ -1,6 +1,6 @@
 /* main.js: page shell, navigation and events. */
 "use strict";
-const BUILD_ID = "Build: 1.4-430748a6d6";
+const BUILD_ID = "Build: 1.4-5d58593818";
 const UI = {
   t: 0,
   loading(p, s) { const l = $("#load"); if (p === null) { l.hidden = true; return; } l.hidden = false; $("#lbar").style.width = Math.round(p * 100) + "%"; $("#ltxt").textContent = s || ""; },
