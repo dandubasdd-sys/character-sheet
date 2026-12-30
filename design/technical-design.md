@@ -133,7 +133,7 @@ The answer lists what changed, in amounts, and undo gives those amounts back. Te
 | Player’s device, in the sheet | The sheet, as now. New: what each of the last 40 live changes did, in amounts and without names. It is left out of the exported PDF and of problem reports | Until 40 newer ones have come |
 | Player’s device, kept separately | Which campaign each character belongs to, this device’s own key, and messages waiting to go out or be answered | Until they leave the campaign |
 | DM’s laptop | Campaigns, the party list, encounters, your own monsters, the current fight and its last 100 steps, each player’s last known numbers, and messages waiting to go out | Until you delete them |
-| A backup file on the DM’s laptop | Everything in the row above except the keys, offered at the start and end of each session | Until you delete it |
+| A backup file on the DM’s laptop | The party’s names and last numbers, every fight, and your own monsters. No keys, no unanswered changes and no steps for Undo. Offered at the start and end of each session | Until you delete it |
 | Relay | The list of approved devices: a scrambled copy of each key, and no names | Until you remove the device or delete the campaign |
 | GitHub | The app’s files and the free monster data | Public |
 
@@ -423,7 +423,7 @@ The Claude version and the single offline file leave out the live part, because 
 
 ## Testing
 
-The practice fight with your friends should find surprises about people, not bugs. So most of the testing happens before it.
+There is no practice fight with your friends (30 December), so the tests below carry more weight. What takes its place is in step 3 of the [build plan](build-plan.md).
 
 | Test | What it proves | Who |
 | --- | --- | --- |
@@ -437,7 +437,8 @@ The practice fight with your friends should find surprises about people, not bug
 | The checks that exist today | Sheets, notes, effects and export to the original PDF still work | Me |
 | iPhone and Android engines | Prompts, the join screen and the session bar at phone sizes | Me |
 | Your laptop and phone over mobile data | The real relay, a real network, a locked phone | You, about 10 minutes |
-| Practice fight: three rounds, at least four devices, one drops out | Release 1 is ready | You and three or more friends |
+| One fight at the test address with your Mac, a phone and a PC, one of them locked in the middle | Release 1 is ready | You, alone, about 30 minutes |
+| Everyone joins once from home, and gets 1 damage that you take back | That player’s device works | You and each player |
 
 Campaign tests use invented names, so nothing about your story ends up in the public repository.
 
@@ -465,7 +466,7 @@ You also went through the nine assumptions in the brief on 29 December. Eight st
 1. **Make a free Cloudflare account.** The free plan is enough. If it ever asks for a payment card, stop and tell me.
 2. **Connect it to GitHub.** In Cloudflare, create an application from GitHub and give it access to the `character-sheet` repository only. You do this twice, once for the party and once for the test address. The clicks are in step 1b of the [build plan](build-plan.md).
 3. **Set the host password** in Cloudflare’s settings for the relay. Let a password manager make it, 20 characters or more. Don’t send it to me; you type it on your laptop when you start a campaign or change laptops, and the app doesn’t keep it.
-4. **Line up the practice fight:** three or more friends with their devices, one evening from 4 to 6 January. Book it first; it is the tightest part of the plan.
+4. **Try one fight alone** at the test address by 5 January, then have each player join once from home before the session.
 5. **Ask your players** which device they’ll use, and whether their sheet opens in the app with HP and AC filled in.
 6. **Use Chrome or Edge on your Mac** for the DM side, not a Safari tab.
 
@@ -474,13 +475,13 @@ You also went through the nine assumptions in the brief on 29 December. Eight st
 | Risk | What reduces it |
 | --- | --- |
 | Ten days is short, with New Year in the middle | The date is fixed and the amount isn’t: each step works alone, and Improved Initiative does the rest |
-| Real phones behave differently from my tests | The phone test comes before the practice fight, and one device drops out on purpose during it |
+| Real phones behave differently from my tests | You try real devices alone before the release, and lock one on purpose. Every player’s device is tried from home before the session |
 | Changing how damage works breaks today’s sheet | Done and released as version 1.4, before anything live. 33 new checks pass on two real sheets, on desktop and phone |
 | Damage lands wrongly on someone’s sheet | The player sees every change, undo works in amounts, and the sheet keeps its own history |
-| Players find the prompts annoying | Watch for it in the practice fight. Prompts can be made shorter, or switched to apply by themselves with a notice |
+| Players find the prompts annoying | Watch for it in the first session. Prompts can be made shorter, or switched to apply by themselves with a notice |
 | Your laptop is the only home of the fight | A backup file before and after each session, the fight as plain text at any time, and a warning against Safari |
 | A live change damages a real character | A restore point is saved on the player’s device when the session starts |
-| The night starts with installing and joining | Players join from home once the practice fight has passed. Each sheet is checked for missing numbers as it joins |
+| The night starts with installing and joining | Players join from home once the release is out. Each sheet is checked for missing numbers as it joins |
 | Cloudflare changes its free plan | The relay only passes messages and stores nothing about the game, so it can move to another service |
 
 ## Sources

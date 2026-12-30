@@ -7,17 +7,17 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | Damage, undo and saving in today's sheet | Done, version 1.4 |
 | Trial of the relay and of counting changes | Done. The relay and its checks have moved to `relay/` and `test/` |
 | 1a. The relay | Done, and running on Cloudflare |
-| 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the practice fight |
+| 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the release |
 | 1c. Live party | **Done.** The owner tried it at the test address on 30 December, with an Android phone and a Windows PC as players and his Mac as the DM, and every step worked. Not yet released |
-| 1d. One change, all the way there and back | Built on 30 December, and all 39 checks pass, including the fault test with the real `hpRun` on both sample sheets. A second look found ten faults; all are fixed and have a check. It also held at the test address (17 of 17). **The owner has not tried it yet, and no real phone has.** On 30 December he chose to go on with step 2 first. Try it before the practice fight. Not yet released |
-| 2. Turns and monsters | Built on 30 December, and all 46 checks pass. One DM and seven players got through three rounds with every sheet right. A second look found eleven things: ten are fixed and have a check, and one stays as the owner chose it (see "The DM is up" under "What the owner decided on 30 December"). It also held at the test address, including a campaign made in the version before. **The owner has not tried it yet, and no real phone has.** Try it together with 1d, before the practice fight. Not yet released |
-| 3. Checks, undo and the practice fight | Not started |
+| 1d. One change, all the way there and back | Built on 30 December, and all 39 checks pass, including the fault test with the real `hpRun` on both sample sheets. A second look found ten faults; all are fixed and have a check. It also held at the test address (17 of 17). **The owner has not tried it yet, and no real phone has.** On 30 December he chose to go on with step 2 first. It is part of his try alone, by 5 January. Not yet released |
+| 2. Turns and monsters | Built on 30 December, and all 46 checks pass. One DM and seven players got through three rounds with every sheet right. A second look found eleven things: ten are fixed and have a check, and one stays as the owner chose it (see "The DM is up" under "What the owner decided on 30 December"). It also held at the test address, including a campaign made in the version before. **The owner has not tried it yet, and no real phone has.** It is part of his try alone, by 5 January. Not yet released |
+| 3. Checks, undo, fights ahead and backup | Being built. The plan was agreed with the owner on 30 December |
 
 ## What has to be ready for 8 January
 
 The date is fixed, so the amount is not. Each step works at the table by itself, with Improved Initiative doing the rest.
 
-| Finished by the practice fight | On the night |
+| Finished by 5 January | On the night |
 | --- | --- |
 | Step 1 | **Enough to use.** The app shows the party and sends damage, healing and conditions. Improved Initiative runs turns and monsters |
 | Steps 1 and 2 | The app runs the whole fight. Improved Initiative stays open as the backup |
@@ -285,18 +285,23 @@ Two more are not kept, because only the newest matters: `card` (a player's live 
 - **Ask for initiative** appears in the order when a player has no number and hasn't been asked, as in a fight set up before the session began.
 - **New fight in an older window** opens the fight that is already going on, instead of replacing it.
 
-## Step 3: checks, undo and the practice fight
+## Step 3: checks, undo, fights ahead and backup
 
 - Martial check, with "One rat" filled in at exactly 1 HP.
-- Undo: put back the fight as it was before the last action, and send `undo` to any player whose sheet it had changed. Live numbers are not part of what is put back.
-- Setting up a fight ahead of time and starting it later.
-- Backup file: offered at the start of a session as well as the end, because the fight lives on one laptop. Save it, and open it on another laptop. Opening it starts a new `e`, and what was still waiting is counted again from 1.
+- Undo: put back the fight as it was before the last action, and send `undo` to any player whose sheet it had changed. Live numbers are not part of what is put back. In a fight, whatever is sent to a player is a step of its own or part of one. What was already taken back another way is not undone twice.
+- Setting up a fight ahead of time and starting it later. The party is added when it is opened, so it matches who is there that night.
+- Backup file: offered at the start of a session as well as the end, because the fight lives on one laptop. Save it, and open it on another laptop. It holds the party's names and last numbers, every fight and the owner's own monsters, and **no keys**. Opening it always makes a new campaign: players join again with a code and take their old places. Until 30 December the plan was to keep unanswered changes in it too. They are left out, and so are the steps for Undo, because a player may have taken a change after the file was saved, and sending it again would count it twice.
 - Keep the screen on during a fight. Vibrate where the device can.
 - **The new name:** Character Union Manager, short label **Union**, in the manifest, the page title and the start page. The address stays. Release it by itself a week after the first session **(agreed 30 December)**: a renamed icon on game night looks like a missing app.
 
-**Done when** the whole-session test passes, including a reload in the middle of a prompt, and then the practice fight: three rounds, at least four real devices, one dropping out, and every sheet right at the end.
+**Done when** the whole-session test passes, including a reload in the middle of a prompt.
 
-The practice fight runs at the test address with copies of the players' sheets, so nobody's real character takes the damage.
+**There is no practice night.** The owner said on 30 December that he can't do one. It was the only time several real phones would have tried this together before the session, so two things take its place **(agreed 30 December)**:
+
+1. **The owner alone,** by 5 January, at the test address: one fight with his Mac, an Android phone and a Windows PC, about 30 minutes. An iPad and an iPhone if he can borrow them.
+2. **Everyone from home,** after the release and before the session: each player joins once, and the owner sends them 1 damage and takes it back.
+
+What neither can show is seven real phones at once in one room. Until 8 January that has only been tested with browsers on one computer, so Improved Initiative stays open as the backup.
 
 ## Getting the party ready
 
@@ -304,12 +309,11 @@ Seven people installing, opening a sheet and joining for the first time at the t
 
 | By | Who | What |
 | --- | --- | --- |
-| 30 December | Owner | Book the practice evening. Friends' free time is the tightest part of this plan, not the building |
 | 2 January | Owner | Ask each player: which device, is the app installed, does their own sheet open in it with HP and AC filled in? Anyone who can't gets a simple entry |
-| 4 to 6 January | Owner and three or more friends | The practice fight, at the test address |
-| Once it passes, 7 January at the latest | Claude Code | Release with the live part switched on |
+| 5 January | Owner, alone | One fight at the test address with three devices, about 30 minutes. The list of clicks is made with step 3 |
+| Once that has held, 6 January if possible and 7 January at the latest | Claude Code | Release with the live part switched on |
 | With that release | Claude Code | **A step-by-step guide with pictures,** asked for by the owner on 30 December: starting a game from beginning to end, once as the DM and once as a player. Make it when the build is final, so the pictures match what people see. Invented names only |
-| Between that release and the session | Everyone | **Join from home.** The owner opens the join panel for half an hour, and each player joins once. A tile that shows the right numbers means that player is ready. Each exports their PDF as a backup |
+| Between that release and the session | Everyone | **Join from home.** The owner opens the join panel for half an hour, and each player joins once. He sends each of them 1 damage and takes it back. A tile that shows the right numbers afterwards means that player is ready. Anyone who can't join gets a simple entry. Each exports their PDF as a backup |
 | 8 January | Everyone | Open the app. It reconnects by itself |
 
 ## Dates that decide
@@ -317,8 +321,8 @@ Seven people installing, opening a sheet and joining for the first time at the t
 | When | Decide |
 | --- | --- |
 | 4 January, phone test | Which step is really finished? That is what 8 January gets. Switch the rest off. The Improved Initiative import only joins if step 3 is done |
-| Practice fight, 4 to 6 January | **Go** if every sheet was right at the end, the dropped device came back by itself, and nobody lost anything. Otherwise fix and repeat it, or fall back one row in the first table |
-| After the practice fight | Fixes only, each with a check that failed before the fix |
+| The owner's try, by 5 January | **Go** if every sheet was right at the end, a locked phone came back by itself, and nothing was lost. Otherwise fix and repeat it, or fall back one row in the first table |
+| After that try | Fixes only, each with a check that failed before the fix |
 | 8 January, and any game day | Push nothing to `main`: a relay update cuts every connection, and an app update asks players to restart |
 | The week after | Ten minutes on what slowed the table down, and the problem reports. Then choose what comes next |
 
@@ -355,6 +359,7 @@ Checked on 29 December 2026 against Cloudflare's [rules for Durable Objects](htt
 | One amount to several players at once | Yes, in step 1d, built last |
 | A monster at 0 HP | Players see nothing until the DM presses a button. Until then its turn still comes round, because a skipped turn would give it away. After that it reads "Down" and is skipped |
 | Whose turn it is, for monsters | Players always read "The DM is up", whichever monster acts, so a hidden one doesn't stand out. The names stay in the turn order. It isn't airtight: the technical design says when a player could guess |
+| The practice night | He can't do one. He tries a fight alone by 5 January, and every player joins once from home before the session. Improved Initiative stays ready |
 
 Nothing is waiting for him.
 

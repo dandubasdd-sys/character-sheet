@@ -330,8 +330,8 @@ The first release holds only your four must-haves, plus what they need to be saf
 1\. First night · for the session around 8 January · Join with a typed code · Live view of the party · Initiative, turns, end turn · Free 2024 monsters, or your · own typed in quickly · Send damage, conditions · Simple entries, no sheet · Martial check and one rat · Undo and reconnect\
 2\. The full fight · once release 1 has been played · Saves against many targets · Timers and all reminders · What you have left this turn · Waves, allies, difficulty · Improved Initiative import · Monster form, more books · Companions · Roll log, whole sheet view\
 3\. The DM toolkit · once fights feel easy · Group checks · Loot, gold, XP and rests · Handouts and secret notes · Quick NPCs · Secrets and clues · Session log for Obsidian · Combat log and fun stats\
-Practice fight passes\
-you, one player and spare devices\
+A fight alone passes\
+you and spare devices, then each player joins from home\
 A saved fight replayed\
 from Improved Initiative\
 One whole session\
@@ -339,7 +339,7 @@ log lands in your vault
 
 | Release | Ready when |
 | --- | --- |
-| 1 | A three-round practice fight runs with at least four devices. One phone drops out and rejoins, and every sheet ends with the right numbers |
+| 1 | You run a fight alone with three devices. One drops out and comes back, and every sheet ends with the right numbers. Then each player joins once from home |
 | 2 | A saved Improved Initiative fight imports and runs to the end: seven characters against eight monsters, with a Fireball, a lost concentration and a death save |
 | 3 | You run a full session without opening Improved Initiative, and the log pastes into your session note |
 
