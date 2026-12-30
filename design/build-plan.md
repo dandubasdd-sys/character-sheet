@@ -9,7 +9,7 @@ How to get from version 1.4 to the first live session, around 8 January 2027. **
 | 1a. The relay | Done, and running on Cloudflare |
 | 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the practice fight |
 | 1c. Live party | **Done.** The owner tried it at the test address on 30 December, with an Android phone and a Windows PC as players and his Mac as the DM, and every step worked. Not yet released |
-| 1d. One change, all the way there and back | Being built. The plan was agreed with the owner on 30 December |
+| 1d. One change, all the way there and back | Built on 30 December, and all 39 checks pass, including the fault test with the real `hpRun` on both sample sheets. A second look found ten faults; all are fixed and have a check. **The owner has not tried it yet.** Not yet released |
 | 2. Turns and monsters | Not started. `fight.js` and the monster file don't need the relay, so work on them whenever 1b waits for the owner |
 | 3. Checks, undo and the practice fight | Not started |
 
@@ -205,6 +205,22 @@ This is where a mistake would hurt most, because it writes to real characters. S
 - **A way back for the player (agreed 30 December).** When a session starts, save a restore point named "Before the session", using the history the app already keeps. The last three are never trimmed. Nothing live is applied before it is saved. It has to put back `S.x` as well as the sheet.
 - The messages are in the table under step 2.
 
+**Decided while building it**
+
+- **The rules for a change are in `src/post.js`,** for both sides, without a screen or a network. Storage and the sheet are handed to it. So the same code runs against thousands of made-up changes in Node and against the real `hpRun` in a browser.
+- **The order that keeps a sheet right:** the sheet and the note about the change, saved together; then, in one write, the answer queued and the change taken off the waiting list; then the answer sent. A crash anywhere either asks again or finds the note.
+- **Pushes and take-backs go through the same queue as answers.** Whichever is first counts. A push for something already answered does nothing.
+- **Half** is half of the whole amount, rounded down, before resistances. **Change** is the final number and skips them.
+- **Temporary HP:** pushing them through keeps whichever is larger. The player may take fewer, as the rules allow.
+- **A change nobody answered on an old device** isn't asked again on a new one by itself, because the old one may have been handled at the table. The DM sees it marked, with **Send again**.
+- **The DM's list shows the last 30 changes for each player,** and the sheet keeps the last 40, so whatever the list shows can be taken back. One that is still open never drops off. With 30 open, nothing more can be sent to that player until some are answered.
+- **The list promises no total when one change alters another,** such as Petrified before a hit, and then it has no **Accept all** either.
+- **A request to undo can be turned down** with **Leave it**. The player isn't told.
+- **A character that is in no game saves as in version 1.4:** with two windows open, the last one to save wins. The rule below is only for characters in a game.
+- **Two windows with one character:** the newest holds its place in `link.own`, and only that one may save the character. An older window reads the character again before it takes over. Outside a session, the window being used takes over by itself. During one, the player presses **Use it here**.
+- **Who a change is from** is kept in `union`, never in the sheet.
+- **The critical hit tick** shows only when a player is at 0 HP, because that is the only time it changes anything for them.
+
 **Done when**
 
 - The fault test runs against the real `hpRun` on both sample sheets, not only made-up numbers, and every sheet ends right.
@@ -326,7 +342,11 @@ Nothing is waiting for him.
 - **`vendor/` is copied into all three versions,** except the DM library, which `common()` in the build leaves out of the other two.
 - **`dm.html` shares files with the player side.** Those files expect the player's page. Check what each one touches when it loads before adding it.
 - **An update must not reload the page during a session.** `Pwa.hold()` on the player's side and `G.live` on the DM's stop it. `test/live-update.mjs` checks both.
-- **A message can go into a dead connection without an error.** So each time the relay says who is here, the DM's screen greets everyone with `view`, and that makes each device resend its `card`. Three faults like this turned up in 1c. In 1d the courier does the same job for changes.
+- **A message can go into a dead connection without an error.** So each time the relay says who is here, the DM's screen greets everyone with `view`, and that makes each device resend its `card`. Three faults like this turned up in 1c. The courier does the same job for changes.
 - **Results of live changes are the one exception to keeping live data out of `S.x`.** They have to be saved in the same write as the HP. The last 40 stay in `S.x.live`, amounts only and no names, even after the DM has confirmed them: if a player goes back to an older copy, they are how the sheet knows whether a hit is still in it, and so whether an undo has anything to give back. Leave them out of the exported PDF (`makePdf` in `core.js`) and of problem reports.
+- **Anything that writes a character must wait for `Party.keepSheet`.** It is wrapped around `Store.put` for `chars`. Two faults were found there: a window that had just lost its place took it back with a late automatic save, and a save slipped in while the sheet was still being opened again.
+- **A save that didn't happen must say so.** `Store.put` throws if the character was opened again in the meantime. When it returned quietly instead, a hit was reported as taken and was on nobody's sheet.
+- **A character that leaves a game and comes back** still has notes of what it took. `view` carries the name of the DM's record (`e`), and the device answers once more for that record only. What another DM's game did is never sent.
+- **A tap must act on what was on the screen,** not on what is waiting by the time it is handled. `Party.at` is what was drawn last.
 - **Wake lock and vibration need a tap first** on some devices.
 - **Names come from other people's devices.** Always put them through `esc()`, or let Preact do it.

@@ -379,6 +379,7 @@ Everything stays in the one GitHub repository you already have.
 | File | Job | Used by |
 | --- | --- | --- |
 | `courier.js` | Counting, keeping and confirming changes. No screen or network code. It came from the trial, which passed the tests above, and now also checks everything it is given | Both sides and tests |
+| `post.js` | What a change means on each side: waiting, answered, pushed through, taken back, undone. No screen or network code either | Both sides and tests |
 | `live.js` | The connection: keys, joining, reconnecting | Both sides |
 | `party.js` | The session bar, prompts, and working out the live numbers | Player side |
 | `fight.js` | The rules of a fight, with no screen code | DM side and tests |
@@ -386,7 +387,7 @@ Everything stays in the one GitHub repository you already have.
 | `monsters.js`, `monsters-2024.json` | Search, stat blocks, your own monsters | DM side |
 | `relay/` | The Cloudflare service | Cloudflare only |
 
-Version 1.4 already changed damage, healing and saving in the existing files. Two small changes are left: the sheet holds its redraw while a finger is down, and the page’s security rule gains the relay’s address. The PDF’s own code does not change.
+Version 1.4 already changed damage, healing and saving in the existing files. Two small changes came with the live part: during a session the sheet holds its redraw while a finger is down, and the page’s security rule has the relay’s address. The PDF’s own code does not change.
 
 ### One app, one icon
 
