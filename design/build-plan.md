@@ -270,6 +270,7 @@ Seven people installing, opening a sheet and joining for the first time at the t
 | 2 January | Owner | Ask each player: which device, is the app installed, does their own sheet open in it with HP and AC filled in? Anyone who can't gets a simple entry |
 | 4 to 6 January | Owner and three or more friends | The practice fight, at the test address |
 | Once it passes, 7 January at the latest | Claude Code | Release with the live part switched on |
+| With that release | Claude Code | **A step-by-step guide with pictures,** asked for by the owner on 30 December: starting a game from beginning to end, once as the DM and once as a player. Make it when the build is final, so the pictures match what people see. Invented names only |
 | Between that release and the session | Everyone | **Join from home.** The owner opens the join panel for half an hour, and each player joins once. A tile that shows the right numbers means that player is ready. Each exports their PDF as a backup |
 | 8 January | Everyone | Open the app. It reconnects by itself |
 
