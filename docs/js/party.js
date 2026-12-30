@@ -6,7 +6,7 @@ const Party = {
   // ---------- this character's place in a campaign ----------
   async start() {
     const id = S.id; if (!Live.on() || !Live.relay || !id) return this.stop(); if (this.id === id && this.line && !this.over) { this.sent = ""; this.soon(); this.tk.back(); return this.draw(); }
-    this.stop(); this.id = id; const mine = (this.begun = (async () => { const l = await Union.get("link", id).catch(() => null); if (this.id !== id || !Live.on()) return false; this.link = l || null; if (l) await this.claim(); return this.id === id && !!l && this.link === l; })()); if (await mine) { this.connect(); this.tk.back(); this.fresh(); } this.draw();
+    this.stop(); this.id = id; const mine = (this.begun = (async () => { const l = await Union.get("link", id).catch(() => null); if (this.id !== id || !Live.on()) return false; this.link = l || null; if (l) await this.claim(); return this.id === id && !!l && this.link === l; })()); if (await mine) { this.pile = Date.now(); this.connect(); this.tk.back(); this.fresh(); } this.draw();
   },
   stop() { if (this.line) this.line.end(); clearTimeout(this.t); Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null, free: false }); this.draw(); },
   // The newest window with this character holds its place. Only that one may take changes and answer them, and it is checked in every write
@@ -54,7 +54,7 @@ const Party = {
     this.line = new Line({ url: Live.relay + "/r/" + l.room, hello: () => ({ k: "hello", v: Live.V, role: "p", id: l.seat, key: l.key }), heard: (m) => this.heard(m), told: (s, code, why) => this.told(s, code, why) });
   },
   told(s, code, why) {
-    this.dm = false; this.sent = ""; if (s === "up") this.over = null; // after every new connection, "here" follows and the numbers go again: a change may have been sent into a dead one
+    this.dm = false; this.sent = ""; if (s === "up") { this.over = null; this.pile = Date.now(); } // after every new connection, "here" follows and the numbers go again: a change may have been sent into a dead one
     if (s === "over") { this.over = [code, why]; if (code === 1000 || (code === 4005 && why !== "not in this party")) this.forget(this.id); if (code === 1000 && this.bye) this.bye(true); } this.bar(); // "not in this party" may only mean that the relay has forgotten the campaign, so the link stays until the player says otherwise
   },
   heard(m) {
@@ -112,7 +112,7 @@ const Party = {
     const x = note({ ...(how.k === "push" ? { see: { t: this.what(b), m } } : {}), ...(r ? { r: hpBack(r) } : {}), ...(q ? { q } : {}), a: { how: how.k, hp: r ? r.hp : 0, temp: r ? r.t1 - r.t0 : 0, ...(b.n ? { took: !r ? 0 : b.t === "heal" ? r.hp : r.t1, of: b.n } : {}), ...(q && q.lost ? { ended: q.lost } : {}) } }); if (q) extras("Conditions"); else this.draw(); this.said(m, how, x);
   },
   // the player's own answer can be taken back for as long as the message is there
-  said(m, how, n) { const tk = this.tk; if (how.k !== "push") toast(m, "Undo", () => tk.own(n.id)); },
+  said(m, how, n) { const tk = this.tk; if (how.k !== "push" && !how.quiet) toast(m, "Undo", () => tk.own(n.id)); },
   async giveBack(n, note) { const r = n.r && !n.r.none ? await hpRun("Undid a change", { back: n.r }) : { hp: 0, t0: 0, t1: 0 }; if (!r) return; if (n.c) { concBack(n.c); delete n.c.dc; } if (n.q) condBack(n.q); delete n.see; note({ hp: r.hp, temp: r.t1 - r.t0 }); UI.draw(); toast(r.hp || r.t1 !== r.t0 ? "Undone. You are at " + r.h1 + " hit points." : "Undone."); },
   // what a hit comes to on this sheet. Half is taken from the whole amount first, rounded down, and only then come resistances
   sum(b, how) {
@@ -126,15 +126,31 @@ const Party = {
   // One at a time. First what is left of a change that is in the sheet: a hit the DM put through, or a save to keep concentration. Then the oldest change that waits for an answer
   now() {
     if (!this.tk || !S.ready || S.id !== this.id || !Live.on() || this.over) return null; const D = (S.x.live || []).filter((n) => n.st), see = D.find((n) => n.see); if (see) return { k: "see", id: "see " + see.id, n: see };
-    const c = D.find((n) => n.c && n.c.dc && n.c.on === S.x.conc); if (c) return { k: "conc", id: "conc " + c.id, n: c }; const i = this.waits()[0]; return i ? { k: "ask", id: i.id, i } : null;
+    const c = D.find((n) => n.c && n.c.dc && n.c.on === S.x.conc); if (c) return { k: "conc", id: "conc " + c.id, n: c };
+    const w = this.waits(), i = w[0]; if (w.length < 2 && Date.now() - this.pile > 4000) this.pile = 0; return !i ? null : this.pile && w.length > 1 && !this.typing ? { k: "list", id: "list " + w.map((i) => i.id).join(), l: w } : { k: "ask", id: i.id, i };
   },
+  // pile: when the app was opened, the phone unlocked or the connection came back. Two or more changes that had piled up until then come as one list
+  pile: 0, hid: 0, at: null,
+  awake() { if (document.hidden) this.hid = Date.now(); else if (this.hid) { if (Date.now() - this.hid > 3000) { this.pile = Date.now(); this.draw(); } this.hid = 0; } },
+  // is what is on the screen still to be answered?
+  open(o) { if (!o || !S.ready || S.id !== this.id || this.over) return false; const n = o.n; return o.k === "see" ? !!n.see && !!n.st : o.k === "conc" ? !!(n.st && n.c && n.c.dc && n.c.on === S.x.conc) : (o.l || [o.i]).some((i) => this.waits().some((w) => w.id === i.id)); },
   // drawn at once, and again as soon as the engine has said where it leaves the hit points. It lies under any dialog that is open
   async prompt() {
     const e = $("#lask"); if (!e) return; const n = ++this.pn, o = this.now(); if (!o || this.shut === o.id) { if (!o) this.shut = ""; this.pid = ""; return this.put(e, ""); }
-    if (o.k !== "ask") return this.put(e, o.k === "see" ? this.seen(o.n) : this.concAsk(o.n), o.id); const y = 200 - (Date.now() - o.i.t); if (y > 0 && this.pid !== o.id) { clearTimeout(this.pw); this.pw = setTimeout(() => this.prompt(), y); return this.put(e, ""); } // a change that is taken back at once doesn't flash up
-    if (this.pid !== o.id) { this.yes = {}; this.typing = false; } const b = o.i.b; if (b.t === "cond" || b.t === "uncond") return this.put(e, this.condAsk(b), o.id);
-    const hit = b.t === "hit", w = !hit ? { took: b.n } : this.sum(b, { k: "take", yes: this.yes }), h = hit ? this.sum(b, { k: "half", yes: this.yes }) : w, key = JSON.stringify([o.id, w.took, h.took, val("HP Current"), val("HP Temp"), hpMax()]), draw = () => { const s = this.key === key ? this.to : null; this.put(e, hit ? this.hitAsk(o.i, w, h, s) : this.gainAsk(b, s), o.id); }; draw(); if (this.key === key) return;
+    if (o.k !== "ask") return o.k === "list" ? this.pileAsk(e, o, n) : this.put(e, o.k === "see" ? this.seen(o.n) : this.concAsk(o.n), o.id, o); const y = 200 - (Date.now() - o.i.t); if (y > 0 && this.pid !== o.id) { clearTimeout(this.pw); this.pw = setTimeout(() => this.prompt(), y); return this.put(e, ""); } // a change that is taken back at once doesn't flash up
+    if (this.pid !== o.id) { this.yes = {}; this.typing = false; } const b = o.i.b; if (b.t === "cond" || b.t === "uncond") return this.put(e, this.condAsk(b), o.id, o);
+    const hit = b.t === "hit", w = !hit ? { took: b.n } : this.sum(b, { k: "take", yes: this.yes }), h = hit ? this.sum(b, { k: "half", yes: this.yes }) : w, key = JSON.stringify([o.id, w.took, h.took, val("HP Current"), val("HP Temp"), hpMax()]), draw = () => { const s = this.key === key ? this.to : null; this.put(e, hit ? this.hitAsk(o.i, w, h, s) : this.gainAsk(b, s), o.id, o); }; draw(); if (this.key === key) return;
     let r = null; try { r = await hpSee([hit ? { hit: w.took, ...(b.crit ? { crit: 1 } : {}) } : b.t === "heal" ? { heal: b.n } : { temp: b.n }]); } catch (x) { return; } if (n !== this.pn) return; this.key = key; this.to = r[0]; draw();
+  },
+  // the list, and where all of it leaves the hit points: worked out by the engine one after the other, as they will be applied
+  async pileAsk(e, o, n) {
+    const l = o.l.map((i) => i.b).filter((b) => b.t === "hit" || b.t === "heal" || b.t === "temp").map((b) => (b.t === "hit" ? { hit: this.sum(b, { k: "take" }).took, ...(b.crit ? { crit: 1 } : {}) } : b.t === "heal" ? { heal: b.n } : { temp: b.n, keep: 1 })), key = JSON.stringify([o.id, l, val("HP Current"), val("HP Temp"), hpMax()]);
+    const draw = () => { const r = this.key === key ? this.to : null, z = r && r.at(-1); this.put(e, this.box("<h2>While you were away</h2><ul>" + o.l.map(({ b }) => "<li><b>" + this.what(b) + "</b>" + (b.by ? " from " + esc(b.by) : "") + "</li>").join("") + "</ul>" + (z && !z.none ? "<p>All of it leaves you at <b>" + z.h1 + " hit points</b>" + (z.t1 ? " and " + z.t1 + " temporary" : "") + ".</p>" : "") + (r && r.some((x) => x.dies) ? '<p class="warn">Taking all of it kills you outright.</p>' : "") + '<div class="btns">' + this.b("all", "Accept all", "main") + this.b("each", "One by one") + '</div><p class="hint">To take half, or change something, go one by one.</p>', 1), o.id, o); };
+    draw(); if (this.key === key || !l.length) return; let r = null; try { r = await hpSee(l); } catch (x) { return; } if (n !== this.pn) return; this.key = key; this.to = r; draw();
+  },
+  async acceptAll(l) {
+    const tk = this.tk, done = []; for (const i of l) { if (!this.waits().some((w) => w.id === i.id)) continue; if (!(await tk.take(i.id, { k: i.b.t === "temp" && i.b.n <= num("HP Temp") ? "keep" : "take", quiet: true }))) break; done.push(i.id); }
+    if (done.length) toast(done.length + " taken." + (val("HP Current") === "" ? "" : " You are at " + num("HP Current") + " hit points."), "Undo", async () => { for (const id of done.reverse()) await tk.own(id); });
   },
   b(k, t, c) { return '<button type="button" class="' + (c || "") + '" data-la="' + k + '"' + (this.going ? " disabled" : "") + ">" + t + "</button>"; },
   head(b) { return "<h2>" + this.what(b) + "</h2><p>From " + esc(b.by || "your DM") + "</p>"; },
@@ -155,14 +171,15 @@ const Party = {
   concAsk(n) { return this.box("<h2>Keep " + esc(n.c.on) + "?</h2><p>You took " + n.a.took + ". Con save" + esc(concTxt()) + ', <b>DC ' + n.c.dc + '</b>.</p><div class="btns"><button type="button" class="main" data-la="roll">Roll it here</button><button type="button" data-la="kept">Kept it</button><button type="button" data-la="lost">Lost it</button></div>', 1); },
   box: (h, x) => '<div class="fr">' + (x ? '<button type="button" class="bare lx" data-la="shut" aria-label="Look at the sheet first">' + ICO('<path d="M6 6l12 12M18 6 6 18"/>') + "</button>" : "") + h + "</div>",
   // pt: when this prompt slid in. A finger that was already on its way down can't have been aiming for it, so that tap doesn't count
-  put(e, h, id) {
+  put(e, h, id, o) {
     if ((h === this.ask0 && (!id || id === this.pid)) || this.waitFor("ask", () => this.prompt())) return; if (id && id !== this.pid) { this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } const t = $("#lamt", e), v = t ? t.value : "", f = t && document.activeElement === t;
-    e.innerHTML = this.ask0 = h; e.hidden = !h; e.classList.toggle("up", !!$("#lamt", e)); document.body.classList.toggle("lask", !!h); const u = $("#lamt", e); if (u) { u.value = v; if (f || !t) u.focus(); }
+    this.at = o || null; e.innerHTML = this.ask0 = h; e.hidden = !h; e.classList.toggle("up", !!$("#lamt", e)); document.body.classList.toggle("lask", !!h); const u = $("#lamt", e); if (u) { u.value = v; if (f || !t) u.focus(); }
   },
   async answer(k) {
-    const o = this.now(); if (!o || o.id !== this.pid || this.going) return; const n = o.n;
+    const o = this.at; if (!this.open(o) || this.going) return; const n = o.n; // what was on the screen when it was tapped, even if something else has arrived since
     if (k === "shut") { this.shut = o.id; return this.draw(); } if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
     if (k === "fine" || k === "please") { delete n.see; if (k === "please") { this.tk.please(n.id); toast("Asked. Your DM sees it, and decides."); } return extras("Answered your DM"); }
+    if (k === "each") { this.pile = 0; return this.draw(); } if (k === "all") { this.going = o.id; this.prompt(); try { await this.acceptAll(o.l); } finally { this.going = ""; this.draw(); } return; }
     if (o.k === "conc") { const c = n.c, fx = fxOn().filter((f) => f.mine); let held = k === "kept"; if (k === "roll") { held = concSave(c.dc); if (held === undefined) return; } if (!held) { c.lost = c.on; c.fx = fx; if (k === "lost") toast("Lost concentration on " + endConc(true) + "."); } delete c.dc; return extras(held ? "Kept concentration" : "Lost concentration"); }
     const how = { k, yes: { ...this.yes } }; if (k === "typed") { const v = $("#lamt").value.trim(); if (!/^\d{1,4}$/.test(v)) return $("#lamt").focus(); how.k = "change"; how.n = Number(v); }
     this.going = o.id; this.prompt(); try { await this.tk.take(o.id, how); } finally { this.going = ""; this.draw(); }
@@ -189,7 +206,7 @@ const Party = {
         if (!o && miss.length) h += say("Your sheet has no " + miss.map((x) => x[1]).join(", ").replace(/, ([^,]*)$/, " or $1"), "Your DM can't see what isn't filled in.", b("fill", miss[0][0] === "hp" ? "Set maximum" : "Fill it in", "main"), 1);
       }
     }
-    { const n = this.now(), w = this.waits().length; if (n && this.shut === n.id) h += say(n.k === "conc" ? "A save to keep " + esc(n.n.c.on) : w + (w === 1 ? " thing waits" : " things wait") + " for your answer", n.k === "conc" ? "DC " + n.n.c.dc : esc(this.what(n.i.b)) + " from " + esc(n.i.b.by || "your DM"), b("ask", "Answer", "main")); }
+    { const n = this.now(), w = this.waits().length; if (n && this.shut === n.id) h += say(n.k === "conc" ? "A save to keep " + esc(n.n.c.on) : w + (w === 1 ? " thing waits" : " things wait") + " for your answer", n.k === "conc" ? "DC " + n.n.c.dc : esc(this.what((n.i || n.l[0]).b)) + " from " + esc((n.i || n.l[0]).b.by || "your DM"), b("ask", "Answer", "main")); }
     if (h !== this.html0 && !this.waitFor("bar", () => this.bar())) { e.innerHTML = this.html0 = h; e.hidden = !h; }
   },
   fill() { const m = this.missing(); if (!m.length) return; if (m[0][0] === "hp") return ACT.hpmax(); if (!S.edit) UI.edit(true); UI.go("build"); scrollTo(0, 0); toast({ ac: "Fill in your armor, or your scores if they are empty.", init: "Fill in your scores, or the initiative bonus.", cls: "Fill in your class and level.", lv: "Fill in your level." }[m[0][0]]); },
@@ -248,7 +265,7 @@ Pwa.hold = () => Party.busy();
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (b) Promise.resolve(Party.act(b.dataset.pt)).catch(oops); const y = e.target.closest("[data-ly]"); if (y) { Party.yes[y.dataset.ly] = y.checked; Party.prompt(); } const a = e.target.closest("[data-la]"); if (a && !(e.detail && Party.downAt < Party.pt + 200)) Promise.resolve(Party.answer(a.dataset.la)).catch(oops); });
 document.addEventListener("keydown", (e) => { Party.used = Date.now(); if (e.key === "Enter" && e.target.id === "lamt") { e.preventDefault(); Promise.resolve(Party.answer("typed")).catch(oops); } });
 addEventListener("pointerdown", (e) => Party.press(e), true); for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => Party.let(), true);
-document.addEventListener("visibilitychange", () => { Party.still(); Party.back(); }); addEventListener("focus", () => Party.back()); setInterval(() => { Party.still(); Party.tick(); }, 5000);
+document.addEventListener("visibilitychange", () => { Party.awake(); Party.still(); Party.back(); }); addEventListener("focus", () => Party.back()); setInterval(() => { Party.still(); Party.tick(); }, 5000);
 document.addEventListener("DOMContentLoaded", () => {
   const e = document.createElement("div"); e.id = "sess"; e.setAttribute("role", "status"); e.hidden = true; $("#vit").after(e); const a = document.createElement("div"); a.id = "lask"; a.setAttribute("role", "region"); a.setAttribute("aria-label", "From your DM"); a.setAttribute("aria-live", "polite"); a.hidden = true; document.body.append(a); Party.look();
   if (Live.test) { const t = document.createElement("div"); t.className = "tcopy"; t.textContent = "Test copy"; document.body.append(t); }
