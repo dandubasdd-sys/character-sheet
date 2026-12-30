@@ -1,6 +1,6 @@
 /* fight.js: only on the DM's page. The rules of a fight: who acts when, what damage does to a monster, what is hidden, and what players may know. No screen, no network, no clock and no dice: whoever calls it hands over ids and rolls.
    Every action takes a fight and gives back the next one, or null if there is nothing to do. The one it was given is never changed.
-   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, checks: the martial checks that wait for the DM: [{id: the message, seat, on: the monster, m: its name as the player saw it, d: the die, pb}], n: how many steps, past: the last ones, for Undo: {n, w: what it did, in words, s: the fight before it, to: what it sent to players' sheets, seat → {id: the change, w: in words}}}
+   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, later: it is kept for another night, and kept: it was once, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, checks: the martial checks that wait for the DM: [{id: the message, seat, on: the monster, m: its name as the player saw it, d: the die, pb}], n: how many steps, past: the last ones, for Undo: {n, w: what it did, in words, s: the fight before it, to: what it sent to players' sheets, seat → {id: the change, w: in words}}}
    Everyone in it, x:  {id, k: "p" a player with a sheet, "s" a simple entry, "m" a monster, "a" an ally; name, no: its number, let: its letter while it is hidden, hid, ini, bon, dex, acted: the last round it had a turn in, late: the round it came in the middle of, until it has a number, ask: the question for a player's initiative}
      players: seat, and nothing else, because their numbers live on their sheet. The others: hp, max, temp, ac, cond, note, def: {r, i, v} (resists, immune, vulnerable), b: which stat block, out: players know it is down, word: the DM's own word for an ally */
 "use strict";
@@ -18,6 +18,14 @@ const Fight = {
 
   // while a fight is being set up nobody has seen anything, so everyone is counted afresh: one that was taken out again leaves no gap
   count(f) { f.nos = {}; f.lets = {}; for (const x of f.list) { delete x.no; delete x.let; this.give(f, x); } },
+
+  // ---------- set up ahead ----------
+  // Kept for another night: the monsters and simple entries, without the party and without numbers for initiative. null if there is nobody to keep
+  keep(f) { const list = f.list.filter((x) => x.k !== "p").map(({ ini, ask, late, ...x }) => ({ ...x, acted: 0 })); if (f.st !== "set" || !list.length) return null; const g = { ...f, n: f.n + 1, later: true, kept: true, list, past: [] }; this.count(g); return g; },
+  // and opened again, with whoever is in the party by then. The party comes first, so that nobody is left out of a very big fight
+  open(f, party, t) { const { later, ...g } = structuredClone(f), l = g.list; g.list = []; g.t = t; const p = party.length ? this.act(g, { t: "add", list: party }) : g; return this.act(p, { t: "add", list: l }) || p; },
+  // what is in it, in words
+  who(f) { const n = {}; for (const x of f.list) if (x.k !== "p") n[x.name] = (n[x.name] || 0) + 1; return Object.entries(n).map(([k, c]) => (c > 1 ? c + " × " : "") + k).join(", "); },
 
   // ---------- the order ----------
   // highest initiative first, then the higher Dexterity, then as they came. Someone without a number yet waits at the end
