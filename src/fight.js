@@ -1,13 +1,13 @@
 /* fight.js: only on the DM's page. The rules of a fight: who acts when, what damage does to a monster, what is hidden, and what players may know. No screen, no network, no clock and no dice: whoever calls it hands over ids and rolls.
    Every action takes a fight and gives back the next one, or null if there is nothing to do. The one it was given is never changed.
-   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, list: everyone, in order, nos, lets: the numbers and letters given out, own: the DM's own stat blocks used here, n: how many steps, past: the last ones, for Undo}
+   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, n: how many steps, past: the last ones, for Undo}
    Everyone in it, x:  {id, k: "p" a player with a sheet, "s" a simple entry, "m" a monster, "a" an ally; name, no: its number, let: its letter while it is hidden, hid, ini, bon, dex, acted: the last round it had a turn in, late: the round it came in the middle of, until it has a number, ask: the question for a player's initiative}
      players: seat, and nothing else, because their numbers live on their sheet. The others: hp, max, temp, ac, cond, note, def: {r, i, v} (resists, immune, vulnerable), b: which stat block, out: players know it is down, word: the DM's own word for an ally */
 "use strict";
 const Fight = {
   PAST: 100, MOST: 60, CORE: ["st", "round", "turn", "list", "nos", "lets"],
-  fresh: (o) => ({ id: o.id, camp: o.camp, name: o.name || "Fight", t: o.t, st: "set", round: 0, turn: "", how: o.how || "type", list: [], nos: {}, lets: {}, own: {}, n: 0, past: [] }),
-  sound: (f) => !!f && typeof f === "object" && typeof f.id === "string" && ["set", "on", "over"].includes(f.st) && Number.isInteger(f.round) && typeof f.turn === "string" && Array.isArray(f.list) && f.list.every((x) => x && typeof x.id === "string" && typeof x.name === "string" && ["p", "s", "m", "a"].includes(x.k)) && !!f.nos && !!f.lets && !!f.own && Array.isArray(f.past) && f.past.every((p) => p && typeof p.s === "string"),
+  fresh: (o) => ({ id: o.id, camp: o.camp, name: o.name || "Fight", t: o.t, st: "set", round: 0, turn: "", how: o.how || "type", list: [], nos: {}, lets: {}, blocks: {}, n: 0, past: [] }),
+  sound: (f) => !!f && typeof f === "object" && typeof f.id === "string" && ["set", "on", "over"].includes(f.st) && Number.isInteger(f.round) && typeof f.turn === "string" && Array.isArray(f.list) && f.list.every((x) => x && typeof x.id === "string" && typeof x.name === "string" && ["p", "s", "m", "a"].includes(x.k)) && !!f.nos && !!f.lets && !!f.blocks && Array.isArray(f.past) && f.past.every((p) => p && typeof p.s === "string"),
   core(f) { return Object.fromEntries(this.CORE.map((k) => [k, f[k]])); },
   now: (f) => (f && f.list.find((x) => x.id === f.turn)) || null, party: (x) => x.k === "p" || x.k === "s",
 
@@ -42,7 +42,7 @@ const Fight = {
   // ---------- what can happen ----------
   // Each changes the copy it is given and says in words what it did, or gives back "" if it did nothing
   DO: {
-    add(f, a) { let w = []; for (const y of a.list.slice(0, Fight.MOST - f.list.length)) { const x = { ...structuredClone(y), acted: 0 }; if (x.k !== "p") { x.cond = x.cond || []; x.temp = x.temp || 0; } if (x.ini === undefined) delete x.ini; Fight.give(f, x); if (a.own) Object.assign(f.own, a.own); if (f.st === "on") { Fight.place(f, x); if (x.ini === undefined) x.late = f.round; else if (Fight.passed(f, x)) x.acted = f.round; } else f.list.push(x); w.push(x); } return w.length ? w.map((x) => Fight.label(f, x)).join(", ") + (w.length > 1 ? " join" : " joins") : ""; },
+    add(f, a) { let w = []; for (const y of a.list.slice(0, Fight.MOST - f.list.length)) { const x = { ...structuredClone(y), acted: 0 }; if (x.k !== "p") { x.cond = x.cond || []; x.temp = x.temp || 0; } if (x.ini === undefined) delete x.ini; Fight.give(f, x); if (a.blocks) Object.assign(f.blocks, a.blocks); if (f.st === "on") { Fight.place(f, x); if (x.ini === undefined) x.late = f.round; else if (Fight.passed(f, x)) x.acted = f.round; } else f.list.push(x); w.push(x); } return w.length ? w.map((x) => Fight.label(f, x)).join(", ") + (w.length > 1 ? " join" : " joins") : ""; },
     del(f, a) { const x = f.list.find((y) => y.id === a.id); if (!x) return ""; const w = Fight.label(f, x) + " taken out"; if (f.turn === x.id && !Fight.pass(f, x.id)) f.turn = ""; f.list = f.list.filter((y) => y !== x); return w; },
     go(f) { if (f.st !== "set" || !f.list.length) return ""; const l = f.list; f.list = []; for (const x of l) { x.acted = 0; Fight.place(f, x); } f.st = "on"; f.round = 1; return Fight.start(f, f.list.find((x) => !x.out)) ? "The fight starts" : ""; },
     next(f, a) { const x = Fight.now(f); return f.st === "on" && Fight.pass(f) ? a.w || (x ? Fight.label(f, x) + "'s turn ended" : "Next turn") : ""; },
@@ -66,7 +66,7 @@ const Fight = {
   // While a fight is being set up there is nothing to undo: everything can simply be changed. From the start on, each step keeps the fight as it was before it
   act(f, a) {
     if (!f || !Object.prototype.hasOwnProperty.call(this.DO, a.t)) return null; const { past, ...rest } = f, g = structuredClone(rest); g.past = past; if (f.st === "set" && a.t === "go") this.count(g); const w = this.DO[a.t](g, a); if (!w) return null; g.n++; if (g.st === "set") this.count(g);
-    if (f.st === "on" && a.t !== "name") g.past = past.concat({ n: g.n, w, s: JSON.stringify(this.core(f)) }).slice(-this.PAST); return g;
+    if (f.st === "on" && a.t !== "name" && a.t !== "over") g.past = past.concat({ n: g.n, w, s: JSON.stringify(this.core(f)) }).slice(-this.PAST); return g;
   },
   last: (f) => (f && f.past.length ? f.past[f.past.length - 1] : null),
   // n: the step that was on the button. If something else has happened since, nothing is undone

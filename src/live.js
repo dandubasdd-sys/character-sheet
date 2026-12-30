@@ -3,6 +3,7 @@
 "use strict";
 const Live = {
   V: 1, // the version of the messages
+  FIGHTS: true, // false hides New fight on the DM's page, if fights aren't ready for a release
   dm: document.documentElement.dataset.side === "dm", // which page this is
   test: false, relay: "",
   // The party's address has its own relay. The test address, and the simulator on a computer, have theirs at the same address. Anywhere else there is none
@@ -54,7 +55,8 @@ const Live = {
 //   campaigns  DM: id → {id, name, ed, room, key, made, on, t, own}        seats     DM: "campaign/seat" → {id, camp, name, dev, hash, card, seen, t}
 //   post       DM: "campaign/seat" → what was sent to that player and what they answered: see post.js. A campaign's own names the window that runs it, and only that one may change these
 //   link       player: character id → {room, seat, key, name, on, t, s, p, own, at, q, told, by}. s: the session that is on, p: the one that has its "Before the session" copy. own, at: the window that holds this character's place, and since when. q, told, by: changes on their way in and out: see post.js
-//   fights, monsters         DM, for later steps
+//   fights     DM: "campaign/fight" → a fight, with its last 100 steps for Undo: see fight.js. The same rule: only the window that runs the campaign may change it
+//   monsters   DM: id → a monster of the DM's own, in the shape of monsters-2024.json (tools/monsters.mjs), and id
 // The keys are what lets a device into its campaign. They stay here: never in the character, the PDF, a report or the log.
 const Union = {
   db: null, STORES: ["campaigns", "seats", "fights", "monsters", "link", "post"],
