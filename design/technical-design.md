@@ -349,7 +349,7 @@ Order does matter at the two ends of the scale: at 0 HP, and at the maximum. Fro
 
 ## Monsters
 
-The app will use the monster data from [Open5e](https://github.com/open5e/open5e-api), a free community project. I’ll spot-check it against the official rules document.
+The app takes the monsters straight from the official rules document, and compares them with [Open5e](https://github.com/open5e/open5e-api), a free community project. It was planned the other way round, but Open5e's copy misses resistances and has mistakes in its texts.
 
 | Source | Monsters | Licence | When |
 | --- | --- | --- | --- |

@@ -3,6 +3,7 @@ pdf-lib 1.17.1, MIT License, copyright Andrew Dillon (vendor/pdf-lib.min.js)
 pdf.js 3.11.174, Apache License 2.0, copyright Mozilla Foundation (vendor/pdf.min.js, vendor/pdf.worker.min.js)
 quickjs-emscripten 0.32.0, MIT License, copyright Jake Teton-Landis; QuickJS, MIT License, copyright Fabrice Bellard and Charlie Gordon (vendor/engine.js)
 htm 3.1.1, Apache License 2.0, copyright Google Inc.; Preact, MIT License, copyright Jason Miller (vendor/htm-preact.js, only in the version that runs live games)
+The monsters of the DM's page (monsters-2024.json, only in the version that runs live games). This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. Changed here: the stat blocks were turned into data, without the art and the layout.
 Grenze and Alegreya Sans typefaces, SIL Open Font License 1.1 (fonts/)
 The character sheet itself is not part of this app: its scripts are read from the PDF the player opens. MPMB's Character Record Sheet is by Joost Wijnen.
 
