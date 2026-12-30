@@ -142,7 +142,9 @@ const Aim = () => {
 };
 const KINDS = [["t", "Traits"], ["a", "Actions"], ["b", "Bonus actions"], ["re", "Reactions"], ["l", "Legendary actions"]], lines = (t) => t.split("\n").flatMap((s, i) => (i ? [html`<br key=${"b" + i} />`, s] : [s])), can = (e) => !!e && Array.isArray(e.p) && e.p.length > 0;
 const Attacks = ({ x, m }) => { const l = KINDS.flatMap(([k]) => (m[k] || []).filter((a) => can(a[2]))); return l.length ? html`<h3>Attacks</h3><div class="btns bta">${l.map((a, i) => html`<button type="button" key=${i} onClick=${() => B.aim(x, a[0], a[2])}>${a[0]} <small>${a[2].h !== undefined ? sgn(a[2].h) : "DC " + a[2].sv[1]}</small></button>`)}</div>` : ""; };
-const Block = ({ m }) => {
+// a block that can't be read takes only itself off the screen, and not the fight
+const Block = ({ m }) => { try { return block(m); } catch (e) { console.warn("stat block", e); return html`<p>Its stat block can't be shown.</p>`; } };
+const block = (m) => {
   const list = (l) => (l && l.length ? l.join(", ") : ""), nice = (l) => (l || []).map(upTo); const facts = [["Speed", m.sp], ["Skills", m.sk], ["Resists", list(nice(m.r))], ["Immune to", list(nice(m.i).concat(m.ci || []))], ["Vulnerable to", list(nice(m.v))], ["", (m.x || []).join(". ")], ["Senses", m.se], ["Languages", m.la], ["Gear", m.g], ["Challenge", m.cr !== undefined ? m.cr + " (XP " + (m.xp || 0).toLocaleString("en") + ")" : ""]];
   return html`<h3>Stat block</h3><p><i>${m.s}</i></p>${m.ab ? html`<dl class="btb">${["Str", "Dex", "Con", "Int", "Wis", "Cha"].map((k, i) => html`<div key=${k}><dt>${k}</dt><dd>${m.ab[i]} <small>${sgn(Math.floor((m.ab[i] - 10) / 2))}, save ${sgn(m.sv[i])}</small></dd></div>`)}</dl>` : ""}${facts.filter((f) => f[1]).map(([k, v]) => html`<p key=${k}>${k ? html`<b>${k}</b> ` : ""}${v}</p>`)}
     ${KINDS.map(([k, w]) => ((m[k] || []).length ? html`<div key=${k}><h3>${w}</h3>${k === "l" && m.li ? html`<p>${m.li}</p>` : ""}${m[k].map((a, i) => html`<p key=${i}><b><i>${a[0]}.</i></b> ${lines(a[1])}</p>`)}</div>` : ""))}`;
