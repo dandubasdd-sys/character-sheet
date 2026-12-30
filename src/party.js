@@ -1,14 +1,27 @@
-/* party.js: only in the party version. The player's side of a live game: joining, the bar that says how it is going, and this character's live numbers for the DM.
-   It only reads the sheet. Nothing that arrives here changes a character. */
+/* party.js: only in the party version. The player's side of a live game: joining, the bar that says how it is going, this character's live numbers for the DM, and the prompts for what the DM sends.
+   A change from the DM waits until it is answered. What it then does to the sheet is done by the same code as anything the player types in; the order in which it is saved and answered is in post.js. */
 "use strict";
 const Party = {
-  id: null, link: null, line: null, dm: false, sent: "", t: 0, last: 0, over: null, html0: "", held: false, bye: null, kept: 0, HOURS12: 432e5, AWAY: 18e5,
+  me: Live.key(), id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, last: 0, over: null, html0: "", held: false, bye: null, kept: 0, HOURS12: 432e5, AWAY: 18e5,
   // ---------- this character's place in a campaign ----------
   async start() {
     const id = S.id; if (!Live.on() || !Live.relay || !id) return this.stop(); if (this.id === id && this.line) { this.sent = ""; this.soon(); return this.bar(); }
-    this.stop(); this.id = id; let l = null; try { l = await Union.get("link", id); } catch (e) { return; } if (this.id !== id || !Live.on()) return; this.link = l || null; if (l) this.connect(); this.bar();
+    this.stop(); this.id = id; let l = null; try { l = await Union.get("link", id); } catch (e) { return; } if (this.id !== id || !Live.on()) return; this.link = l || null; if (l) { await this.claim(); if (this.id !== id || this.link !== l) return; this.connect(); this.tk.back(); } this.draw();
   },
-  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Object.assign(this, { id: null, link: null, line: null, dm: false, sent: "", t: 0, over: null }); this.bar(); },
+  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null }); this.draw(); },
+  // The newest window with this character holds its place. Only that one may take changes and answer them, and it is checked in every write
+  async claim() {
+    const id = this.id, l = await Union.edit("link", id, (v) => { if (!v) return null; v.own = this.me; if (!Courier.sound(v.q)) v.q = Courier.fresh(); if (!Courier.thing(v.told)) v.told = {}; }).catch(() => null); if (this.id !== id || !this.link) return; if (l) this.know(l); if (!this.tk) this.tk = this.taker(id);
+  },
+  know(v) { const { name, on, t, ...o } = v; Object.assign(this.link, o); }, // those three are newer here than what was saved
+  async edit(id, f) {
+    let not = false; const l = await Union.edit("link", id, (v) => { if (!v || v.own !== this.me) { not = !!v; return null; } if (this.id === id && this.link) { const { name, on, t } = this.link; Object.assign(v, { name, on, t }); } return f(v); });
+    if (this.id !== id || !this.link) return null; if (l) this.know(l); else if (not && !this.over) { this.over = [4001, ""]; if (this.line) { this.line.drop(); this.line.over = true; } this.draw(); } return l;
+  },
+  taker(id) {
+    const here = () => S.ready && S.id === id && this.id === id;
+    return new Taker({ link: () => (this.id === id ? this.link : null), edit: (f) => this.edit(id, f), done: () => (here() ? S.x.live || [] : null), save: async () => here() && (await Save.now()) === true, send: (m) => this.id === id && !!this.line && this.line.send(m), shown: () => { if (this.id !== id) return; this.soon(); this.draw(); }, oops: (e) => { console.error(e); Log.add("live", "a change stopped: " + String((e && e.message) || e).slice(0, 80)); }, apply: (b, how, note) => (here() ? this.apply(b, how, (r) => { if (!S.x.live) S.x.live = []; note(r); }) : null) });
+  },
   connect() {
     if (this.line) this.line.end(); const l = this.link; this.over = null; this.dm = false;
     this.line = new Line({ url: Live.relay + "/r/" + l.room, hello: () => ({ k: "hello", v: Live.V, role: "p", id: l.seat, key: l.key }), heard: (m) => this.heard(m), told: (s, code, why) => this.told(s, code, why) });
@@ -18,14 +31,15 @@ const Party = {
     if (s === "over") { this.over = [code, why]; if (code === 1000 || (code === 4005 && why !== "not in this party")) this.forget(this.id); if (code === 1000 && this.bye) this.bye(true); } this.bar(); // "not in this party" may only mean that the relay has forgotten the campaign, so the link stays until the player says otherwise
   },
   heard(m) {
-    if (m.k === "here" && Array.isArray(m.b)) { const is = m.b.includes("dm"); if (is && !this.dm) { this.dm = true; this.sent = ""; this.soon(); } this.dm = is; this.tick(); }
+    if ((m.k === "do" || m.k === "ok") && m.from === "dm") return this.tk && this.tk.arrive(m); if (m.k === "in") return this.claim().then(() => this.tk && this.tk.back()); // the relay has just given this window the place
+    if (m.k === "here" && Array.isArray(m.b)) { const is = m.b.includes("dm"); if (is && !this.dm) { this.dm = true; this.sent = ""; this.soon(); } this.dm = is; if (is && this.tk) this.tk.back(); this.tick(); }
     else if (m.k === "now" && m.from === "dm" && m.b && m.b.view) { const w = Live.view(m.b.view), l = this.link; if (!w || !l) return; l.name = w.name || l.name; l.on = w.on; l.t = Date.now(); this.keep(); this.sent = ""; this.soon(); } // the DM's screen says this when it has just connected, so it may have missed the last numbers
     this.bar();
   },
   forget(id) { if (this.id === id) this.link = null; if (Live.get("linked", false) || Live.on()) return Union.del("link", id).catch(() => {}); },
-  keep() { this.kept = Date.now(); return Union.put("link", this.id, this.link).catch(() => {}); },
+  keep() { this.kept = Date.now(); return this.edit(this.id, () => true).catch(() => {}); },
   // link.t is when the DM's screen was last there. It may be away for a while without ending the session. But if it has been gone for half an hour, the session was ended while nobody here could hear it
-  tick() { const l = this.link, t = Date.now(); if (!l || !this.line) return; if (this.dm) { l.t = t; if (t - this.kept > 6e4) this.keep(); } else if (l.on && this.line.up && t - (l.t || 0) > this.AWAY) { l.on = false; this.keep(); } this.bar(); },
+  tick() { const l = this.link, t = Date.now(); if (!l || !this.line) return; if (this.dm) { l.t = t; if (t - this.kept > 6e4) this.keep(); } else if (l.on && this.line.up && t - (l.t || 0) > this.AWAY) { l.on = false; this.keep(); } if (this.tk) { if (this.tk.owes().length) this.tk.back(); if (this.dm) this.tk.nudge(); } this.bar(); },
   session() { const l = this.link; return !!l && !!l.on && Date.now() - (l.t || 0) < this.HOURS12; },
   busy() { return this.session() && !this.over; },
 
@@ -39,7 +53,7 @@ const Party = {
       slots: slots().filter((x) => x.max).map((x) => [x.l, x.max, x.used]), lim: row(16, (i) => { const n = p("Limited Feature " + i); return n && [n, Math.round(num("Limited Feature Max Usages " + i)), Math.round(num("Limited Feature Used " + i)), p("Limited Feature Recovery " + i)]; }), hd: row(3, (i) => num("HD" + i + " Level") && ["d" + s(val("HD" + i + " Die")), Math.round(num("HD" + i + " Level")), Math.round(num("HD" + i + " Used"))]),
       ds: [marks("Success"), marks("Fail")], insp: on("Inspiration"), init: p("Initiative bonus"), initm: [iv.net > 0 ? "advantage" : iv.net < 0 ? "disadvantage" : ""].concat(iv.add.map(([n, v]) => dstr(String(v)) + " " + n)).filter(Boolean).join(", "), pb: p("Proficiency Bonus"),
       res: [].concat(names("i") ? "Immune: " + names("i") : [], names("v") ? "Vulnerable: " + names("v") : [], row(6, (i) => p("Resistance Damage Type " + i) && "Resists: " + p("Resistance Damage Type " + i)), fx.map((x) => "Resists: " + x)),
-      sv: Object.fromEntries(abMods().map(([k]) => [k, p(k + " ST Mod")])), sk: Object.fromEntries(SK.map(([k]) => [k, p(skillField(k))])), miss: this.missing().map((x) => x[0])
+      sv: Object.fromEntries(abMods().map(([k]) => [k, p(k + " ST Mod")])), sk: Object.fromEntries(SK.map(([k]) => [k, p(skillField(k))])), miss: this.missing().map((x) => x[0]), did: (S.x.live || []).filter((n) => n.st).slice(-8).map((n) => n.id)
     };
     return Live.card(c);
   },
@@ -51,6 +65,38 @@ const Party = {
   // two windows with this character and no session: the one being looked at takes the place, so the DM finds it when a session starts
   back() { if (!document.hidden && this.over && this.over[0] === 4001 && !this.session() && this.line) { this.over = null; this.line.go(); } },
   still() { if (this.line && this.dm && !document.hidden && Date.now() - this.last > 25000 && this.line.send({ k: "now", b: { here: 1 } })) this.last = Date.now(); },
+
+  // ---------- changes from the DM ----------
+  // does what the DM sent to the sheet, with the same code as the player's own buttons, and says in the same moment what it did
+  async apply(b, how, note) {
+    const w = weigh(b.parts.map((p) => ({ ...p }))), a = { how: "take", took: w.took, of: w.raw, why: w.why, hp: 0, temp: 0 }; if (!w.took) return note({ a });
+    const r = await hpRun("Took " + w.took + " damage", { hit: w.took }); if (!r) return; const c = hitConc(r, w.took);
+    note({ r: hpBack(r), ...(c.lost ? { c } : {}), a: { ...a, hp: r.hp, temp: r.t1 - r.t0, fail: r.on.filter((n) => /Fail/.test(n)).length, ...(r.dies ? { dies: true } : {}), ...(r.dead ? { dead: true } : {}), ...(r.none ? { none: true } : {}), ...(c.lost ? { ended: c.lost } : {}) } });
+    toast("Took " + w.took + " damage" + hitText(r) + (c.lost ? " Concentration on " + c.lost + " ends." : "")); if (c.lost) UI.draw();
+  },
+  // what waits for an answer, oldest first. A change that is in the sheet already only waits for its save
+  waits() { const D = S.x && S.x.live; return this.tk && S.ready && S.id === this.id && Live.on() && !this.over ? this.tk.inbox.filter((i) => !(D && D.some((n) => n.id === i.id))) : []; },
+  hurts: (parts) => parts.map((p) => p.n + (p.type ? " " + p.type : "")).join(" and ") + " damage",
+  // One prompt at a time, under any dialog that is open. It is drawn at once, and again as soon as the engine has said where it leaves the hit points
+  async prompt() {
+    const e = $("#lask"); if (!e) return; const n = ++this.pn, i = this.waits()[0]; if (!i) { this.pid = ""; return this.put(e, ""); }
+    const w = weigh(i.b.parts.map((p) => ({ ...p }))), key = JSON.stringify([i.id, w.took, val("HP Current"), val("HP Temp"), hpMax()]), draw = () => this.put(e, this.ask(i, w, this.seen === key ? this.see : null), i.id); draw(); if (this.seen === key) return;
+    let r = null; try { r = await hpSee([{ hit: w.took }]); } catch (x) { return; } if (n !== this.pn) return; this.seen = key; this.see = r; draw();
+  },
+  ask(i, w, s) {
+    const b = i.b, to = s && !s[0].none ? ", down to " + s[0].h1 : "", busy = this.going === i.id; return '<div class="fr"><h2>' + this.hurts(b.parts) + "</h2><p>From " + esc(b.by || "your DM") + "</p>" + (w.took !== w.raw ? '<p class="hint">Your sheet makes it ' + w.took + " (" + esc(w.why.join(", ")) + ").</p>" : "") + '<div class="btns"><button type="button" class="main" data-la="take"' + (busy ? " disabled" : "") + ">Take " + w.took + to + "</button></div></div>";
+  },
+  // pt: when this prompt slid in. A finger that was already on its way down can't have been aiming for it, so that tap doesn't count
+  put(e, h, id) { if (this.waitFor("ask", () => this.prompt()) || h === this.ask0) return; if (id && id !== this.pid) { this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } e.innerHTML = this.ask0 = h; e.hidden = !h; document.body.classList.toggle("lask", !!h); },
+  async answer(k, how) { const i = this.waits()[0]; if (!i || i.id !== this.pid || this.going) return; this.going = i.id; this.prompt(); try { await this.tk.take(i.id, { how: k, ...how }); } finally { this.going = ""; this.draw(); } },
+  draw() { this.bar(); this.prompt(); },
+
+  // ---------- fingers ----------
+  // During a session numbers can change at any moment, and swapping a button between press and release loses the tap. So nothing is drawn again while a finger is down. True: it has to wait
+  down: 0, downAt: 0, later: new Map(), pn: 0, ask0: "", pid: "", pt: 0, going: "", seen: "", see: null,
+  waitFor(k, f) { if (!this.down || Date.now() - this.down > 5000 || !this.session()) return false; this.later.set(k, f); return true; },
+  press(e) { this.down = this.downAt = Date.now(); },
+  let() { this.down = 0; setTimeout(() => { if (this.down) return; const l = [...this.later.values()]; this.later.clear(); l.forEach((f) => f()); }, 60); }, // the click itself comes just after
 
   // ---------- the bar ----------
   bar() {
@@ -65,7 +111,7 @@ const Party = {
         if (!o && miss.length) h += say("Your sheet has no " + miss.map((x) => x[1]).join(", ").replace(/, ([^,]*)$/, " or $1"), "Your DM can't see what isn't filled in.", b("fill", miss[0][0] === "hp" ? "Set maximum" : "Fill it in", "main"), 1);
       }
     }
-    if (h !== this.html0) { e.innerHTML = this.html0 = h; e.hidden = !h; }
+    if (h !== this.html0 && !this.waitFor("bar", () => this.bar())) { e.innerHTML = this.html0 = h; e.hidden = !h; }
   },
   fill() { const m = this.missing(); if (!m.length) return; if (m[0][0] === "hp") return ACT.hpmax(); if (!S.edit) UI.edit(true); UI.go("build"); scrollTo(0, 0); toast({ ac: "Fill in your armor, or your scores if they are empty.", init: "Fill in your scores, or the initiative bonus.", cls: "Fill in your class and level.", lv: "Fill in your level." }[m[0][0]]); },
 
@@ -75,7 +121,7 @@ const Party = {
   async info() {
     const l = this.link; if (!l) return this.join(); const r = await Dlg.ask("Your game", '<p class="msg"><b>' + esc(l.name || "Your DM's campaign") + "</b><br>" + (this.session() ? (this.line && this.line.up && this.dm ? "A session is on, and you are connected." : "A session is on. Connecting…") : "No session is on. When your DM starts one, you are connected by yourself.") + "</p>" + this.WHAT, ["Leave this campaign", "Close"], { html: 1, cls: "narrow", ready: (d) => $("footer .main", d).classList.remove("main") });
     if (r.b !== 0) return; const s = await Dlg.ask("Leave this campaign?", "Your DM stops seeing your numbers. To come back you need a new code. Your character stays as it is.", ["Leave", "Stay"], { cls: "narrow" }); if (s.b !== 0 || this.link !== l) return;
-    const id = this.id, told = !!this.line && this.line.send({ k: "leave" }) && (await new Promise((ok) => { this.bye = ok; setTimeout(() => ok(false), 3000); })); this.bye = null; await this.forget(id); if (this.id === id) { if (this.line) this.line.end(); this.line = null; this.over = null; this.dm = false; this.bar(); } toast(told ? "You have left the campaign." : "You have left. Your DM keeps your last numbers until they remove you, because there is no connection right now.");
+    const id = this.id, told = !!this.line && this.line.send({ k: "leave" }) && (await new Promise((ok) => { this.bye = ok; setTimeout(() => ok(false), 3000); })); this.bye = null; await this.forget(id); if (this.id === id) { if (this.line) this.line.end(); this.line = null; this.tk = null; this.over = null; this.dm = false; this.draw(); } toast(told ? "You have left the campaign." : "You have left. Your DM keeps your last numbers until they remove you, because there is no connection right now.");
   },
   join() {
     const id = S.id, name = (plain(txt("PC Name")).trim() || "Unnamed character").slice(0, 40); let door = null, key = "", code = "", st = "ask", bad = "";
@@ -88,7 +134,7 @@ const Party = {
     d.addEventListener("submit", async (e) => {
       e.preventDefault(); e.stopPropagation(); code = $("#jcode", d).value; const c = Live.code(code); if (!c) { bad = "The code has six letters and numbers."; return draw(); } st = "wait"; bad = ""; draw(); key = Live.key(); const hash = await Live.sha(key), dev = Live.device().slice(0, 40); if (!d.isConnected) return;
       door = new Line({ url: Live.relay + "/c/" + c, hello: () => ({ k: "hello", v: Live.V, role: "p", key: hash, name, dev }),
-        heard: async (m) => { if (m.k !== "come" || !/^[A-Za-z0-9_-]{22}$/.test(m.room) || !/^[A-Za-z0-9_-]{1,40}$/.test(m.id)) return; const l = { room: m.room, seat: m.id, key, name: "", on: true, t: Date.now() }; door.end(); door = null; try { await Union.put("link", id, l); Live.set("linked", true); } catch (x) { return back("This browser is not keeping data, so it can't stay in a game. Use the installed app, or a normal window."); } shut(); if (S.id === id) { this.id = id; this.link = l; this.connect(); this.bar(); toast("You're in. From now on this happens by itself."); } },
+        heard: async (m) => { if (m.k !== "come" || !/^[A-Za-z0-9_-]{22}$/.test(m.room) || !/^[A-Za-z0-9_-]{1,40}$/.test(m.id)) return; const l = { room: m.room, seat: m.id, key, name: "", on: true, t: Date.now(), own: this.me, q: Courier.fresh(), told: Object.fromEntries(((S.id === id && S.x.live) || []).map((n) => [n.id, n.st])) }; door.end(); door = null; try { await Union.put("link", id, l); Live.set("linked", true); } catch (x) { return back("This browser is not keeping data, so it can't stay in a game. Use the installed app, or a normal window."); } shut(); if (S.id === id) { this.id = id; this.link = l; this.tk = this.taker(id); this.connect(); this.draw(); toast("You're in. From now on this happens by itself."); } },
         told: (s, n) => { if (s === "off" && st === "wait") { const w = $(".jw b", d); if (w) w.textContent = "Connecting…"; } else if (s === "up") { if (st === "wait") draw(); } else if (s === "over" && n !== 1000) back({ 4001: "You are already knocking from another window.", 4002: "Update the app first, then join.", 4004: "That code doesn't work. Check it, and ask your DM to keep the join panel open.", 4007: "Your DM said no to this one. Ask them, and try again." }[n] || "That didn't work. Try again."); } });
     }); draw(); return d;
   },
@@ -104,17 +150,18 @@ const Party = {
   }
 };
 { const f = UI.opened; UI.opened = function () { f.call(UI); Party.start(); }; }
-{ const f = UI.changed; UI.changed = function (...a) { f.apply(UI, a); Party.soon(); Party.bar(); }; }
-{ const f = UI.draw; UI.draw = function () { f.call(UI); Party.soon(); }; } // conditions and effects are drawn without a change on the sheet
+{ const f = UI.changed; UI.changed = function (...a) { f.apply(UI, a); Party.soon(); Party.draw(); }; }
+{ const f = UI.draw; UI.draw = function () { if (Party.waitFor("ui", () => UI.draw())) return; f.call(UI); Party.soon(); }; } // conditions and effects are drawn without a change on the sheet
 { const f = Facts.now; Facts.now = async function () { const r = await f.call(Facts); if (r) Party.soon(); return r; }; }
 { const f = Store.del; Store.del = function (st, k) { if (st === "chars" && (Live.on() || Live.get("linked", false))) { Party.forget(k); if (Party.id === k) { if (Party.line) Party.line.send({ k: "leave" }); Party.stop(); } } return f.call(Store, st, k); }; }
 { const f = moreSheet; moreSheet = () => (Live.on() ? f().replace("<h3>This app</h3>", () => "<h3>Live games</h3>" + Party.ways("pgo") + "<h3>This app</h3>") : f()); }
 { const f = Views.settings; Views.settings = () => (Live.on() ? '<section class="card pgm"><h3>Live games</h3><p>Share this character\'s numbers with your DM during a session, or run a game yourself.</p>' + Party.ways() + "</section>" : "") + f(); }
 Pwa.hold = () => Party.busy();
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (b) Promise.resolve(Party.act(b.dataset.pt)).catch(oops); });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (b) Promise.resolve(Party.act(b.dataset.pt)).catch(oops); const a = e.target.closest("[data-la]"); if (a && !(e.detail && Party.downAt < Party.pt + 250)) Promise.resolve(Party.answer(a.dataset.la)).catch(oops); });
+addEventListener("pointerdown", (e) => Party.press(e), true); for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => Party.let(), true);
 document.addEventListener("visibilitychange", () => { Party.still(); Party.back(); }); addEventListener("focus", () => Party.back()); setInterval(() => { Party.still(); Party.tick(); }, 5000);
 document.addEventListener("DOMContentLoaded", () => {
-  const e = document.createElement("div"); e.id = "sess"; e.setAttribute("role", "status"); e.hidden = true; $("#vit").after(e); Party.look();
+  const e = document.createElement("div"); e.id = "sess"; e.setAttribute("role", "status"); e.hidden = true; $("#vit").after(e); const a = document.createElement("div"); a.id = "lask"; a.setAttribute("role", "region"); a.setAttribute("aria-label", "From your DM"); a.setAttribute("aria-live", "polite"); a.hidden = true; document.body.append(a); Party.look();
   if (Live.test) { const t = document.createElement("div"); t.className = "tcopy"; t.textContent = "Test copy"; document.body.append(t); }
   if (Live.lost) toast("The DM's side could not be opened. Check your internet, and that the app is up to date.");
 });

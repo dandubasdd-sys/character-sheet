@@ -1,0 +1,44 @@
+// src/post.js on its own: one DM and eight players, thousands of changes, and everything that can go wrong. Messages get lost, arrive twice or in the wrong order. Either side dies before or after any write, and a save fails now and then. No browser and no network.
+// At the end every change is in its sheet exactly once, and the DM's record says the same as the sheet.   node test/post.mjs SEED CHANGES
+globalThis.document = { documentElement: { dataset: {} } }; globalThis.location = { origin: "https://x.test", hostname: "x.test", pathname: "/" }; globalThis.localStorage = { getItem: () => null, setItem() {} };
+import { load } from "./src.mjs"; const { Post, Taker, Courier, Live } = load(["live", "courier", "post"], ["Post", "Taker", "Courier", "Live"]);
+let bad = 0, n = 0; const ok = (what, v, saw) => { n++; if (!v) bad++; console.log((v ? "ok   " : "FAIL ") + what + (v ? "" : "   saw: " + JSON.stringify(saw))); return v; }, copy = (x) => structuredClone(x), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let seed = Number(process.argv[2] || 7); const rnd = () => { let t = (seed = (seed + 0x6d2b79f5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, N = Number(process.argv[3] || 125), F = { lost: 0, twice: 0, died: 0, "save failed": 0 }; let chaos = false; class Dead extends Error {}
+const START = 5000, net = (to, m) => { if (chaos && rnd() < 0.12) { F.lost++; return; } const s = JSON.stringify(m), go = () => setTimeout(() => (to === "dm" ? dm : P[to]).hear(JSON.parse(s)), rnd() * 4); go(); if (chaos && rnd() < 0.08) { F.twice++; go(); } }; // a delay of its own for each, so they overtake one another
+
+class Player {
+  constructor(id) { this.id = id; this.disk = { link: { q: Courier.fresh(), told: {} }, sheet: { hp: START, own: 0, all: [], live: [] } }; this.start(); }
+  start() {
+    const me = (this.gen = {}), alive = () => { if (this.gen !== me) throw new Dead(); }, risk = () => { alive(); if (chaos && rnd() < 0.012) { F.died++; this.gen = null; setTimeout(() => this.start(), rnd() * 6); throw new Dead(); } };
+    this.link = copy(this.disk.link); this.sheet = copy(this.disk.sheet); let line = Promise.resolve();
+    const save = async () => { await wait(0); alive(); const s = copy(this.sheet); await wait(rnd() * 2); risk(); if (chaos && rnd() < 0.03) { F["save failed"]++; return false; } this.disk.sheet = s; risk(); return true; };
+    this.tk = new Taker({
+      link: () => this.link, edit: async (f) => { await wait(0); risk(); const l = copy(this.disk.link), y = f(l); if (y !== false) { this.disk.link = copy(l); this.link = l; } risk(); return l; }, done: () => this.sheet.live, save: () => (line = line.then(save, save)), send: (m) => { alive(); net("dm", { ...m, from: this.id }); }, shown() {}, oops: (e) => { if (!(e instanceof Dead)) throw e; },
+      apply: async (b, how, note) => { risk(); await wait(rnd()); alive(); const o = this.sheet, took = b.parts.reduce((a, p) => a + p.n, 0); o.hp -= took; note({ a: { how: "take", hp: -took, took, of: took } }); o.all.push(took); } // the hit points and the note, in one moment
+    }); this.tk.back(); this.beat(me);
+  }
+  // the person: takes what is waiting after a moment, and changes their own hit points now and then
+  async beat(me) { while (this.gen === me) { await wait(1 + rnd() * 5); if (this.gen !== me) return; const i = this.tk.inbox.find((x) => !this.sheet.live.some((n) => n.id === x.id)); if (i) await Promise.race([this.tk.take(i.id, {}), wait(60)]); if (this.gen !== me) return; if (chaos && rnd() < 0.1) { this.sheet.hp += 3; this.sheet.own += 3; } if (this.tk.owes().length) this.tk.back(); this.tk.nudge(150); } }
+  hear(m) { if (this.gen) this.tk.arrive({ ...m, from: "dm" }); }
+}
+class Dm {
+  constructor() { this.disk = {}; this.last = {}; this.start(); setInterval(() => { if (this.up) for (const id in this.r) if (Date.now() - (this.last[id] || 0) > 150) this.flush(id); }, 20); }
+  start() { this.up = true; this.r = copy(this.disk); }
+  risk() { if (chaos && rnd() < 0.006) { F.died++; this.up = false; setTimeout(() => this.start(), rnd() * 6); throw new Dead(); } }
+  edit(id, f) { this.risk(); const r = copy(this.disk[id] || Post.fresh()), y = f(r); this.disk[id] = copy(r); this.r[id] = r; this.risk(); return y; }
+  flush(id) { const r = this.r[id]; this.last[id] = Date.now(); if (this.up && r) for (const m of Courier.waiting(r.c, id).slice(0, 40)) net(id, Courier.pack(r.c, id, m)); }
+  fresh(id) { const r = this.r[id], l = r ? Courier.waiting(r.c, id) : []; if (this.up && l.length) net(id, Courier.pack(r.c, id, l.at(-1))); }
+  hear(m) { if (!this.up) return; try { if (m.k === "ok") { this.last[m.from] = Date.now(); this.edit(m.from, (r) => Courier.ok(r.c, m)); return; } const k = this.edit(m.from, (r) => Post.heard(r, m)); if (k === "new" || k === "again") net(m.from, Courier.answer(this.r[m.from].c, m.from)); } catch (e) { if (!(e instanceof Dead)) throw e; } }
+}
+const T0 = Date.now(), P = {}, dm = new Dm(); for (let i = 0; i < 8; i++) P["p" + i] = new Player("p" + i); const ids = Object.keys(P), given = Object.fromEntries(ids.map((x) => [x, []])); Post.LIST = 1e9; chaos = true;
+for (let i = 0; i < N; i++) { for (const id of ids) { const b = { t: "hit", by: "Test", parts: Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => ({ n: 1 + Math.floor(rnd() * 9), type: "fire" })) }; let name = ""; for (;;) { while (!dm.up) await wait(1); try { name = dm.edit(id, (r) => Post.give(r, id, b)); break; } catch (e) { if (!(e instanceof Dead)) throw e; const l = dm.disk[id] && dm.disk[id].l.at(-1); if (l && l.b.parts.length && !given[id].some((g) => g.id === l.id)) { name = l.id; break; } } } given[id].push({ id: name, n: b.parts.reduce((a, p) => a + p.n, 0) }); dm.fresh(id); } await wait(rnd() * 4); } // if the DM's page died after the write, the change is there when it opens again; if before, it is entered again
+const taken = () => ids.reduce((a, id) => a + P[id].disk.sheet.all.length, 0); while (taken() < N * 8 * 0.9 && Date.now() - T0 < 40000) await wait(20); // the faults go on until nearly everything is taken
+chaos = false; const idle = () => dm.up && ids.every((id) => P[id].gen && !P[id].tk.inbox.length && !P[id].tk.owes().length && !Courier.waiting(P[id].link.q, "dm").length && dm.r[id] && !Courier.waiting(dm.r[id].c, id).length); for (const end = Date.now() + 30000; !idle() && Date.now() < end; ) await wait(20);
+const right = ids.filter((id) => { const s = P[id].disk.sheet, g = given[id], sum = g.reduce((a, x) => a + x.n, 0), l = dm.disk[id].l; return s.all.length === g.length && s.hp === START + s.own - sum && l.length === g.length && l.every((x, i) => x.id === g[i].id && x.a && x.a.hp === -g[i].n); });
+console.log("      " + N * 8 + " changes, " + JSON.stringify(F) + ", " + ((Date.now() - T0) / 1000).toFixed(1) + " s"); ok("every sheet took every change exactly once, and the DM's record agrees: " + right.length + " of 8", right.length === 8, ids.filter((x) => !right.includes(x)).map((id) => [id, P[id].disk.sheet.all.length, given[id].length, P[id].disk.sheet.hp, dm.disk[id].l.filter((x) => !x.a).length])); ok("every kind of fault happened", Object.values(F).every((x) => x > 20), F); ok("a sheet keeps no more than " + Post.KEEP + " notes", ids.every((id) => P[id].disk.sheet.live.length <= Post.KEEP));
+
+// ---------- what may be sent ----------
+{ const hit = { t: "hit", by: "x".repeat(200), parts: [{ n: 7, type: "fire" }, { n: 2, type: "" }], extra: 1 }, y = Live.order(hit); ok("a hit is read, cut and stripped of anything not listed", y && y.by.length === 60 && y.parts.length === 2 && !("extra" in y), y);
+  const no = [null, 1, "hit", [], {}, { t: "hit" }, { t: "hit", parts: [] }, { t: "hit", parts: [{ n: 0, type: "fire" }] }, { t: "hit", parts: [{ n: -4, type: "fire" }] }, { t: "hit", parts: [{ n: 1e9, type: "fire" }] }, { t: "hit", parts: [{ n: 2.5, type: "fire" }] }, { t: "hit", parts: [{ n: "5", type: "fire" }] }, { t: "hit", parts: [{ n: 5, type: "love" }] }, { t: "hit", parts: [{ n: 5 }] }, { t: "hit", parts: [{ n: 5, type: "fire" }, null] }, { t: "hit", parts: Array(5).fill({ n: 5, type: "fire" }) }, { t: "constructor", parts: [] }, { t: "__proto__" }, { t: "took", re: "0a1b2c3d-1", how: "take" }]; ok("a hit that is wrong anywhere is refused as a whole", no.every((v) => Live.order(v) === null), no.filter((v) => Live.order(v)));
+  ok("so is an answer without the change it is about", [{ t: "took" }, { t: "took", re: "x", how: "take" }, { t: "took", re: "0a1b2c3d-0", how: "take" }, { t: "took", re: "0a1b2c3d-1", how: "maybe" }].every((v) => Live.answer(v) === null) && !!Live.answer({ t: "took", re: "0a1b2c3d-1", how: "take", hp: -4 })); }
+console.log(bad ? bad + " of " + n + " FAILED" : "all " + n + " held"); process.exit(bad ? 1 : 0);

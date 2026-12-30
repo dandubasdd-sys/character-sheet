@@ -1,9 +1,9 @@
-/* dm.js: the DM's page. Campaigns, letting people join, and the party's live numbers. Drawn with Preact, which changes only what is different, so a button is never swapped out from under a finger.
+/* dm.js: the DM's page. Campaigns, letting people join, the party's live numbers, and sending changes to a player. Drawn with Preact, which changes only what is different, so a button is never swapped out from under a finger.
    It never loads the player's code, so it can't touch a character. Everything the players' devices send is checked against Live.CARD first, and shown as text. */
 "use strict";
 const { html, render } = htmPreact, HALF_DAY = 432e5;
 const G = {
-  ready: false, camps: [], id: "", seats: {}, line: null, st: "", over: null, here: new Set(), door: null, closing: false, code: "", asking: false, knocks: [], pick: {}, wait: {}, open: "", form: "", bad: "", host: "", job: "", note: "", ask: null, reg: null, update: "", t: 0, late: {}, todo: Promise.resolve(),
+  me: Live.key(), posts: {}, last: {}, sending: false,   ready: false, camps: [], id: "", seats: {}, line: null, st: "", over: null, here: new Set(), door: null, closing: false, code: "", asking: false, knocks: [], pick: {}, wait: {}, open: "", form: "", bad: "", host: "", job: "", note: "", ask: null, reg: null, update: "", t: 0, late: {}, todo: Promise.resolve(),
   get c() { return this.camps.find((x) => x.id === this.id) || null; }, get live() { return !!(this.c && this.c.on); },
   draw() { if (!this.t) this.t = setTimeout(() => { this.t = 0; render(html`<${App} />`, document.getElementById("dm")); Log.up = true; }, 30); },
   say(s) { this.note = s; clearTimeout(this.nt); this.nt = setTimeout(() => { this.note = ""; this.draw(); }, 9000); this.draw(); },
@@ -14,18 +14,38 @@ const G = {
     this.ready = true; const l = Live.get("camp", ""); await this.choose(this.camps.some((c) => c.id === l) ? l : (this.camps[0] || {}).id || ""); this.draw();
   },
   async choose(id) {
-    this.hang(); this.id = id; this.seats = {}; this.open = ""; this.form = ""; this.note = ""; this.bad = this.camps.length ? "" : this.bad; Live.set("camp", id); const c = this.c; if (!c) return this.draw(); const l = await Union.all("seats", id); if (this.id !== id) return; for (const s of l) this.seats[s.id] = s;
+    this.hang(); this.id = id; this.seats = {}; this.posts = {}; this.open = ""; this.form = ""; this.note = ""; this.bad = this.camps.length ? "" : this.bad; Live.set("camp", id); const c = this.c; if (!c) return this.draw(); const [l, sent] = await Promise.all([Union.all("seats", id), Union.all("post", id)]); if (this.id !== id) return; for (const s of l) this.seats[s.id] = s; this.known(sent);
     if (c.on && Date.now() - c.t > HALF_DAY) { c.on = false; this.keep(); } if (c.on) this.connect(); this.draw(); // a session goes on through a reload, but not into the next day
   },
-  keep() { const c = this.c; return c && Union.put("campaigns", c.id, { ...c }).catch(() => this.say("This could not be saved on this computer.")); },
+  keep() { const c = this.c; return c && Union.edit("campaigns", c.id, (v) => { if (!v) return null; Object.assign(v, c, { own: v.own }); }).catch(() => this.say("This could not be saved on this computer.")); },
   keepSeat(s, now) { const f = () => { delete this.late[s.id]; if (this.seats[s.id] === s) return Union.put("seats", s.camp + "/" + s.id, { ...s }).catch(() => this.say("The party could not be saved on this computer.")); }; if (now) return f(); if (!this.late[s.id]) this.late[s.id] = setTimeout(f, 1500); },
-  dropSeat(id) { const s = this.seats[id]; delete this.seats[id]; if (this.open === id) this.open = ""; return s && Union.del("seats", s.camp + "/" + id).catch(() => {}); },
+  dropSeat(id) { const s = this.seats[id]; delete this.seats[id]; if (this.open === id) this.open = ""; delete this.posts[id]; return s && Union.tx(["seats", "post"], "readwrite", (a, b) => { const k = s.camp + "/" + id; b.delete(k); return a.delete(k); }).catch(() => {}); },
+
+  // ---------- changes for a player's sheet ----------
+  known(l) { this.posts = {}; for (const r of l) if (Post.sound(r)) this.posts[r.seat] = r; },
+  // the newest window runs the campaign, and only that one may write what was sent and answered. The relay sees to it that there is only one connection
+  claim() { const c = this.c; return c && Union.edit("campaigns", c.id, (v) => { if (!v) return null; v.own = this.me; }).catch(() => {}); },
+  // one player's record: read, changed and saved in one go. Nothing is sent, and nothing confirmed, before this has worked. f gives false if there is nothing to save
+  async post(id, f) {
+    const c = this.c, k = c.id + "/" + id; let out = null; await Union.tx(["campaigns", "post"], "readwrite", (a, p) => { const q = a.get(c.id); q.onsuccess = () => { if (!q.result || q.result.own !== this.me) return; const g = p.get(k); g.onsuccess = () => { const r = Post.sound(g.result) ? g.result : { ...Post.fresh(), seat: id }; if (f(r) !== false) p.put(r, k); out = r; }; }; });
+    if (out && this.c === c && this.seats[id]) this.posts[id] = out; return out;
+  },
+  queue(f) { const p = this.todo.then(f); this.todo = p.catch((e) => { console.error(e); this.say("That could not be saved on this computer."); }); return this.todo; },
+  // Sends a change to one player. It stays on this computer until their device has saved it, however long that takes
+  give(id, b) { return this.queue(async () => { let n = ""; const r = await this.post(id, (r) => (n = Post.give(r, id, b)) !== "" && undefined); if (!r) return this.say("This campaign is open in another window. Use that one."); if (!n) return this.say("Too much is waiting for this player already."); this.last[id] = Date.now(); if (this.line) this.line.send(Courier.pack(r.c, id, r.c.out[id].at(-1))); this.draw(); return n; }); },
+  // everything that player's device has not confirmed: after every new connection, and then only if nothing was confirmed for a while
+  flush(id) { const r = this.posts[id]; if (!r || !this.line) return; this.last[id] = Date.now(); for (const m of Courier.waiting(r.c, id).slice(0, 40)) this.line.send(Courier.pack(r.c, id, m)); },
+  nudge() { if (this.live && this.st === "up") for (const id of this.here) if (this.posts[id] && Courier.waiting(this.posts[id].c, id).length && Date.now() - (this.last[id] || 0) > 4000) this.flush(id); },
+  async arrived(m) {
+    const id = m.from; if (typeof id !== "string" || !Object.prototype.hasOwnProperty.call(this.seats, id)) return; if (m.k === "ok") { await this.post(id, (r) => Courier.ok(r.c, m)); this.last[id] = Date.now(); return; }
+    let k = ""; const r = await this.post(id, (r) => (k = Post.heard(r, m)) === "new" && undefined); if (r && (k === "new" || k === "again")) this.line.send(Courier.answer(r.c, id));
+  },
 
   // ---------- the connection ----------
   // job: what it is for. "" a session, "make" setting the campaign up, "wipe" deleting it
   connect(job) {
     const c = this.c; if (this.line) this.line.end(); this.line = null; if (!Live.relay) { this.host = ""; this.bad = "Live games don't work at this address."; return this.draw(); } this.job = job || ""; this.over = null; this.st = ""; this.here = new Set();
-    const l = this.line = new Line({ url: Live.relay + "/r/" + c.room, hello: () => ({ k: "hello", v: Live.V, role: "dm", key: c.key, ...(this.host ? { host: this.host } : {}) }), heard: (m) => { this.todo = this.todo.then(() => l === this.line && this.heard(m)).catch((e) => console.error(e)); }, told: (s, code, why) => this.told(s, code, why) }); this.draw();
+    this.claim(); const l = this.line = new Line({ url: Live.relay + "/r/" + c.room, hello: () => ({ k: "hello", v: Live.V, role: "dm", key: c.key, ...(this.host ? { host: this.host } : {}) }), heard: (m) => { this.todo = this.todo.then(() => l === this.line && this.heard(m)).catch((e) => console.error(e)); }, told: (s, code, why) => this.told(s, code, why) }); this.draw();
   },
   hang() { this.shutDoor(); if (this.line) this.line.end(); this.line = null; this.st = ""; this.over = null; this.here = new Set(); this.job = ""; this.host = ""; },
   told(s, code, why) {
@@ -36,22 +56,22 @@ const G = {
   },
   // Another window on this computer may have let someone in, ended the session or deleted the campaign since this one last looked. False: there is nothing left to do here
   async reread(c) {
-    let k, l; try { [k, l] = await Promise.all([Union.get("campaigns", c.id), Union.all("seats", c.id)]); } catch (e) { return true; } if (this.c !== c) return false;
+    let k, l, sent; try { [k, l, sent] = await Promise.all([Union.get("campaigns", c.id), Union.all("seats", c.id), Union.all("post", c.id)]); } catch (e) { return true; } if (this.c !== c) return false;
     if (!k) { this.camps = this.camps.filter((x) => x !== c); await this.choose((this.camps[0] || {}).id || ""); return false; } if (c.on && !k.on && k.t >= c.t && !this.job) { c.on = false; this.hang(); this.draw(); return false; }
-    const was = this.seats, now = {}; for (const s of l) { const o = was[s.id]; now[s.id] = o && o.seen > s.seen ? Object.assign(o, { hash: s.hash, dev: s.dev, gone: s.gone }) : s; } for (const id in this.wait) if (was[id] && !now[id]) now[id] = was[id]; this.seats = now; return true;
+    const was = this.seats, now = {}; for (const s of l) { const o = was[s.id]; now[s.id] = o && o.seen > s.seen ? Object.assign(o, { hash: s.hash, dev: s.dev, gone: s.gone }) : s; } for (const id in this.wait) if (was[id] && !now[id]) now[id] = was[id]; this.seats = now; this.known(sent); return true;
   },
   // one message at a time, in the order they came
   async heard(m) {
     const now = Date.now(), c = this.c; if (!c) return;
     if (m.k === "in") {
-      const l = Array.isArray(m.seats) ? m.seats : [], again = !!this.host; this.host = ""; if (this.job === "wipe") return this.line.send({ k: "end" }); const line = this.line; if (!(await this.reread(c)) || this.line !== line) return;
+      const l = Array.isArray(m.seats) ? m.seats : [], again = !!this.host; this.host = ""; if (this.job === "wipe") return this.line.send({ k: "end" }); const line = this.line; await this.claim(); if (!(await this.reread(c)) || this.line !== line) return;
       if (!c.made || again) { c.made = true; this.keep(); this.form = ""; this.bad = ""; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); }
       for (const s of Object.values(this.seats)) if (!l.includes(s.id)) { if (again && !s.gone) this.line.send({ k: "seat", id: s.id, key: s.hash }); else if (!s.seen && !this.wait[s.id]) this.dropSeat(s.id); else if (!s.gone && !this.wait[s.id]) { s.gone = true; this.keepSeat(s, 1); } } // someone left while this screen was away, or was never quite let in
       for (const id of l) if (!this.seats[id]) this.line.send({ k: "unseat", id }); // a device this computer has no record of would be sharing with nobody
       if (this.asking) this.line.send({ k: "code" }); // it was asked for on a connection that had died
       if (this.job === "make" && c.on) this.job = ""; else if (this.job === "make") { this.hang(); this.say("Your campaign is ready. Start a session when your players are here."); }
-    } else if (m.k === "here" && Array.isArray(m.b)) { const was = this.here; this.here = new Set(m.b.filter((x) => typeof x === "string" && this.seats[x])); for (const id of this.here) if (!was.has(id)) { this.seats[id].seen = now; this.keepSeat(this.seats[id]); } if (this.live) this.show("*"); }
-    else if (m.k === "now") this.news(m.from, m.b, now);
+    } else if (m.k === "here" && Array.isArray(m.b)) { const was = this.here; this.here = new Set(m.b.filter((x) => typeof x === "string" && this.seats[x])); for (const id of this.here) if (!was.has(id)) { this.seats[id].seen = now; this.keepSeat(this.seats[id]); } if (this.live) { this.show("*"); for (const id of this.here) this.flush(id); } }
+    else if (m.k === "do" || m.k === "ok") await this.arrived(m); else if (m.k === "now") this.news(m.from, m.b, now);
     else if (m.k === "left" && this.seats[m.id]) { const s = this.seats[m.id]; s.gone = true; this.keepSeat(s, 1); this.say(s.name + " has left the campaign."); }
     else if (m.k === "seat") this.seated(m); else if (m.k === "code" && m.b) this.openDoor(m.b); else if (m.k === "end") this.gone(); this.draw();
   },
@@ -113,15 +133,28 @@ const state = (s) => (s.gone ? { t: "Left the campaign", old: true } : G.here.ha
 const Hp = ({ c }) => { const h = c.hp, m = h.m, pc = m ? Math.max(0, Math.min(100, (h.c / m) * 100)) : 0; return html`<span class="dmr"><span class="dmv">${m ? h.c + " / " + m : dash(h.c || "")}${h.t ? html`<em>+${h.t}</em>` : ""}</span><span class="dma">AC ${dash(c.ac)}</span></span><span class=${"bar" + (pc > 50 ? " ok" : "")} aria-hidden="true"><i style=${{ width: pc + "%" }}></i></span>`; };
 const Chips = ({ c }) => { const m = c.hp.m, down = m > 0 && c.hp.c <= 0, l = [down ? "Down" : m > 0 && c.hp.c <= m / 2 ? "Bloodied" : "", c.conc ? "Concentrating: " + c.conc : "", ...(c.cond || []), c.exh ? "Exhaustion " + c.exh : ""]; return html`${l.some(Boolean) ? html`<span class="chs">${l.map((x, i) => (x ? html`<span key=${x} class=${i ? "" : "hp"}>${x}</span>` : ""))}</span>` : ""}${down && c.ds ? html`<span>Death saves: ${c.ds[0]} passed, ${c.ds[1]} failed</span>` : ""}`; };
 const Lack = ({ c }) => (c.miss && c.miss.length ? html`<span class="dmw">No ${c.miss.map((k) => MISS[k]).join(", ")} on their sheet</span>` : "");
+// what was sent, in words, and how it is going
+const dealt = (b) => b.parts.map((p) => p.n + (p.type ? " " + p.type : "")).join(" and ") + " damage";
+const fate = (s, x, w) => {
+  const a = x.a, who = s.name; if (w === "way") return G.st === "up" && G.here.has(s.id) ? "On its way" : "Waiting until " + who + " is connected"; if (w === "wait") return "Waiting for " + who; if (w === "in") return "Taken";
+  if (a.how === "cant") return "Their app is too old for this. Tell them to update it"; const of = a.took !== a.of ? " of " + a.of + ((a.why || []).length ? " (" + a.why.join(", ") + ")" : "") : ""; return "Took " + (a.took || 0) + of + (a.none ? ", but their sheet has no hit points" : a.dies ? ". That kills outright" : a.dead ? ". Third failed death save" : a.fail ? ". " + (a.fail > 1 ? "Two failed death saves" : "One failed death save") : "") + (a.ended ? ". " + a.ended + " ended" : "");
+};
+const sentTo = (s) => { const r = G.posts[s.id]; return r ? r.l.map((x) => ({ x, w: Post.where(r, s.id, x, s.card && s.card.did) })).reverse() : []; };
+const Sent = ({ s }) => { const l = sentTo(s); return l.length ? html`<ul class="dmz" aria-label="Sent">${l.slice(0, 12).map(({ x, w }) => html`<li key=${x.id} class=${w === "done" || w === "in" ? "" : "due"}><span><b>${dealt(x.b)}</b>${x.b.by ? html` <small>${x.b.by}</small>` : ""}</span><span>${fate(s, x, w)}</span></li>`)}</ul>` : ""; };
+const Send = ({ s }) => {
+  const go = (f) => { const v = (k) => String(new FormData(f).get(k) || "").trim(), n = Number(v("n")), e = f.elements.n; if (!(Number.isInteger(n) && n > 0 && n < 10000)) return e.focus(); G.give(s.id, { t: "hit", by: Live.text(60)(v("by")) || undefined, parts: [{ n, type: v("type") }] }); f.reset(); e.focus(); };
+  return html`<form class="dmq" onSubmit=${(e) => { e.preventDefault(); go(e.target); }}><h3>Send</h3><div class="dmqr"><label><span>Amount</span><input name="n" inputmode="numeric" maxlength="4" autocomplete="off" /></label><label><span>Type</span><select name="type"><option value="">Any</option>${Live.TYPES.map((t) => html`<option key=${t} value=${t}>${t[0].toUpperCase() + t.slice(1)}</option>`)}</select></label></div><label><span>From, if you want to say</span><input name="by" maxlength="60" autocomplete="off" /></label><div class="btns"><button class="red">Damage</button></div></form>`;
+};
 const Tile = ({ s }) => {
-  const c = s.card, st = state(s); return html`<button type="button" class=${"dmt" + (st.old ? " old" : "")} data-seat=${s.id} aria-expanded=${String(G.open === s.id)} onClick=${() => { G.open = G.open === s.id ? "" : s.id; G.draw(); }}>
-    <span class="dmr"><span class="dmn">${s.name}</span><small>${st.t}</small></span>${c ? html`<small>${dash(c.cls)}</small><${Hp} c=${c} /><${Chips} c=${c} /><span>Passive Perc. ${dash(c.pp)}${(c.dc || []).length ? " · Spell DC " + c.dc.join(", ") : ""}</span><${Lack} c=${c} />` : html`<span>Their numbers arrive when they open the app.</span>`}</button>`;
+  const c = s.card, st = state(s), due = sentTo(s).filter((x) => x.w === "way" || x.w === "wait"); return html`<button type="button" class=${"dmt" + (st.old ? " old" : "")} data-seat=${s.id} aria-expanded=${String(G.open === s.id)} onClick=${() => { G.open = G.open === s.id ? "" : s.id; G.draw(); }}>
+    <span class="dmr"><span class="dmn">${s.name}</span><small>${st.t}</small></span>${c ? html`<small>${dash(c.cls)}</small><${Hp} c=${c} /><${Chips} c=${c} /><span>Passive Perc. ${dash(c.pp)}${(c.dc || []).length ? " · Spell DC " + c.dc.join(", ") : ""}</span><${Lack} c=${c} />` : html`<span>Their numbers arrive when they open the app.</span>`}${due.length ? html`<span class="dmu">Waiting: ${dealt(due.at(-1).x.b)}${due.length > 1 ? " and " + (due.length - 1) + " more" : ""}</span>` : ""}</button>`;
 };
 const Pairs = ({ l, w }) => html`<dl class=${"dmg" + (w ? " w2" : "")}>${l.map(([k, v]) => html`<div key=${k}><dt>${k}</dt><dd>${dash(v)}</dd></div>`)}</dl>`;
 const Detail = ({ s }) => {
   const c = s.card, st = state(s), up = G.st === "up"; return html`<section class="fr dmd" aria-label=${s.name}><h2><span>${s.name}</span><button type="button" class="sm" onClick=${() => { G.open = ""; G.draw(); }}>Close</button></h2>
     <p><small>${st.t}. ${s.dev}</small></p>${!st.on && c ? html`<p class="hint">The last numbers their device sent. They still count: only their own device changes them.</p>` : ""}
-    ${c ? html`<${Hp} c=${c} /><${Chips} c=${c} /><${Lack} c=${c} /><${Pairs} w=1 l=${[["Level", c.lv], ["Proficiency", c.pb], ["Initiative", c.init], ["Speed", c.spd], ["Passive Perc.", c.pp], ["Spell DC", (c.dc || []).join(", ")], ["Inspiration", c.insp ? "Yes" : "No"]]} />${c.ds && !(c.hp.m > 0 && c.hp.c <= 0) ? html`<p>Death saves: ${c.ds[0]} passed, ${c.ds[1]} failed</p>` : ""}
+    ${c ? html`<${Hp} c=${c} /><${Chips} c=${c} /><${Lack} c=${c} />` : ""}${G.live && !G.over && !s.gone ? html`<${Send} key=${s.id} s=${s} />` : ""}<${Sent} s=${s} />
+    ${c ? html`<${Pairs} w=1 l=${[["Level", c.lv], ["Proficiency", c.pb], ["Initiative", c.init], ["Speed", c.spd], ["Passive Perc.", c.pp], ["Spell DC", (c.dc || []).join(", ")], ["Inspiration", c.insp ? "Yes" : "No"]]} />${c.ds && !(c.hp.m > 0 && c.hp.c <= 0) ? html`<p>Death saves: ${c.ds[0]} passed, ${c.ds[1]} failed</p>` : ""}
       ${c.initm ? html`<p>Initiative: ${c.initm}</p>` : ""}${(c.fx || []).length ? html`<h3>Effects</h3><p>${c.fx.join(", ")}</p>` : ""}${(c.res || []).length ? html`<h3>Defenses</h3>${c.res.map((x) => html`<p key=${x}>${x}</p>`)}` : ""}
       ${(c.slots || []).length ? html`<h3>Spell slots left</h3><${Pairs} l=${c.slots.map(([l, m, u]) => ["Level " + l, Math.max(0, m - u) + " of " + m])} />` : ""}${(c.lim || []).length ? html`<h3>Limited features left</h3>${c.lim.map(([n, m, u, r], i) => html`<p class="dmr" key=${i}><span>${n}${r ? html` <small>${r}</small>` : ""}</span><b>${Math.max(0, m - u)} of ${m}</b></p>`)}` : ""}${(c.hd || []).length ? html`<h3>Hit dice left</h3><${Pairs} l=${c.hd.map(([d, m, u]) => [d, Math.max(0, m - u) + " of " + m])} />` : ""}
       <h3>Saves</h3><${Pairs} l=${Object.entries(c.sv || {})} /><h3>Skills</h3><${Pairs} w=1 l=${Object.keys(SKN).filter((k) => c.sk && c.sk[k] !== undefined).map((k) => [SKN[k], c.sk[k]])} />` : html`<p>Nothing has arrived from their device yet.</p>`}
@@ -153,5 +186,5 @@ const App = () => {
       <details class="dmx"><summary>This campaign</summary><p>${c.ed} rules. It is kept on this computer only, in this browser.</p><div class="btns"><button type="button" disabled=${on} onClick=${() => { G.form = "new"; G.bad = ""; G.draw(); }}>Start another campaign</button><button type="button" onClick=${() => { G.ask = { t: "Delete this campaign?", m: "It is removed from this computer and from the relay, and every device in it is disconnected. This can't be undone. Characters are not touched.", yes: "Delete", f: () => G.wipe() }; G.draw(); }}>Delete this campaign</button></div></details></div>${s ? html`<${Detail} s=${s} />` : ""}</div>`}</div>
     <${Ask} />`;
 };
-if (Live.on()) { Live.set("side", "dm"); G.start().catch((e) => { console.error(e); G.ready = true; G.bad = "The campaigns on this computer could not be read."; G.draw(); }); G.updates().catch((e) => console.warn("app", e)); setInterval(() => G.tick(), 15000); document.addEventListener("visibilitychange", () => G.draw()); document.addEventListener("keydown", (e) => { if (e.key === "Escape" && G.open && !G.ask) { G.open = ""; G.draw(); } }); }
+if (Live.on()) { Live.set("side", "dm"); G.start().catch((e) => { console.error(e); G.ready = true; G.bad = "The campaigns on this computer could not be read."; G.draw(); }); G.updates().catch((e) => console.warn("app", e)); setInterval(() => G.tick(), 15000); setInterval(() => G.nudge(), 1000); document.addEventListener("visibilitychange", () => G.draw()); document.addEventListener("keydown", (e) => { if (e.key === "Escape" && G.open && !G.ask) { G.open = ""; G.draw(); } }); }
 else { Live.set("side", "p"); location.replace("./"); } // hidden on this device

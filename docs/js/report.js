@@ -33,7 +33,7 @@ const Rep = {
   // the part the app reads
   async pack(o, f) {
     const k = this.draft().kind, d = { v: 1, kind: k, app: BUILD_ID, how: this.app(), t: Date.now(), page: S.view }; if (k === "bug") { d.log = Log.now; d.was = Log.was; }
-    if (o.sheet && S.ready) { const v = {}; for (const n in S.f) { const x = S.f[n]; if (x.ty !== "button" && x.v !== "" && x.v !== "Off" && x.v !== undefined && String(x.v).length < 60000) v[n] = x.v; } d.sheet = { name: plain(txt("PC Name")), sub: S.rec.sub, mpmb: f.eng, base: f.base, delta: f.delta, x: S.x, vals: v, pages: S.pages.map((p) => p.t), errors: S.errors }; }
+    if (o.sheet && S.ready) { const v = {}; for (const n in S.f) { const x = S.f[n]; if (x.ty !== "button" && x.v !== "" && x.v !== "Off" && x.v !== undefined && String(x.v).length < 60000) v[n] = x.v; } d.sheet = { name: plain(txt("PC Name")), sub: S.rec.sub, mpmb: f.eng, base: f.base, delta: f.delta, x: Object.assign({}, S.x, { live: undefined }), vals: v, pages: S.pages.map((p) => p.t), errors: S.errors }; }
     const j = JSON.stringify(d); let z = ""; if (typeof CompressionStream !== "undefined") try { z = "gzip " + (await Zip.pack(j)).replace(/.{1,120}/g, "$&\n"); } catch (e) {} return this.MARK + "\n" + (z || "json " + j + "\n") + this.END;
   },
   name(ext) { const D = this.draft(), n = new Date(), p = (x) => String(x).padStart(2, "0"), cl = (s) => String(s).replace(/[^\p{L}\p{N} _.-]+/gu, "").replace(/\s+/g, " ").trim().slice(0, 40); return [D.kind === "bug" ? "Problem report" : "Suggestion", cl(D.who), S.ready ? cl(plain(txt("PC Name"))) : "", n.getFullYear() + "-" + p(n.getMonth() + 1) + "-" + p(n.getDate()) + " " + p(n.getHours()) + p(n.getMinutes())].filter(Boolean).join(" - ") + ext; },

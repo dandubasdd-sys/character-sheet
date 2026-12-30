@@ -30,17 +30,28 @@ const Live = {
   list: (f, max) => (v) => (Array.isArray(v) ? v.slice(0, max).map(f).filter((x) => x !== undefined) : undefined), row: (...f) => (v) => { if (!Array.isArray(v)) return undefined; const r = f.map((g, i) => g(v[i])); return r.includes(undefined) ? undefined : r; },
   part: (shape) => (v) => { if (!v || typeof v !== "object" || Array.isArray(v)) return undefined; const o = {}; for (const k in shape) { const x = Object.prototype.hasOwnProperty.call(v, k) ? shape[k](v[k]) : undefined; if (x !== undefined) o[k] = x; } return o; }
 };
-{ const { text: T, whole: N, yes: Y, list: L, row: R, part: P } = Live, H = N(-999, 9999), M = T(12), all = (keys, f) => P(Object.fromEntries(keys.map((k) => [k, f])));
+{ const { text: T, whole: N, yes: Y, list: L, row: R, part: P } = Live, H = N(-999, 9999), M = T(12), ID = (v) => (typeof v === "string" && /^[0-9a-f]{8}-[1-9]\d{0,14}$/.test(v) ? v : undefined), all = (keys, f) => P(Object.fromEntries(keys.map((k) => [k, f])));
   // a player's live numbers. Never notes, inventory, gold or the sheet itself
-  Live.CARD = P({ name: T(60), cls: T(120), lv: N(0, 99), hp: P({ c: H, m: H, t: H }), ac: M, spd: T(60), cond: L(T(24), 20), exh: N(0, 6), conc: T(60), fx: L(T(60), 24), pp: M, dc: L(M, 2), slots: L(R(N(1, 9), N(0, 99), N(0, 99)), 9), lim: L(R(T(80), N(0, 999), N(0, 999), T(30)), 16), hd: L(R(M, N(0, 99), N(0, 99)), 3), ds: R(N(0, 3), N(0, 3)), insp: Y, init: M, initm: T(80), pb: M, res: L(T(80), 32), sv: all(["Str", "Dex", "Con", "Int", "Wis", "Cha", "HoS"], M), sk: all(["Acr", "Ani", "Arc", "Ath", "Dec", "His", "Ins", "Inti", "Inv", "Med", "Nat", "Perc", "Perf", "Pers", "Rel", "Sle", "Ste", "Sur"], M), miss: L((v) => (["hp", "ac", "init", "cls", "lv"].includes(v) ? v : undefined), 5) });
+  Live.CARD = P({ name: T(60), cls: T(120), lv: N(0, 99), hp: P({ c: H, m: H, t: H }), ac: M, spd: T(60), cond: L(T(24), 20), exh: N(0, 6), conc: T(60), fx: L(T(60), 24), pp: M, dc: L(M, 2), slots: L(R(N(1, 9), N(0, 99), N(0, 99)), 9), lim: L(R(T(80), N(0, 999), N(0, 999), T(30)), 16), hd: L(R(M, N(0, 99), N(0, 99)), 3), ds: R(N(0, 3), N(0, 3)), insp: Y, init: M, initm: T(80), pb: M, res: L(T(80), 32), sv: all(["Str", "Dex", "Con", "Int", "Wis", "Cha", "HoS"], M), sk: all(["Acr", "Ani", "Arc", "Ath", "Dec", "His", "Ins", "Inti", "Inv", "Med", "Nat", "Perc", "Perf", "Pers", "Rel", "Sle", "Ste", "Sur"], M), miss: L((v) => (["hp", "ac", "init", "cls", "lv"].includes(v) ? v : undefined), 5), did: L(ID, 8) }); // did: the last changes this sheet has taken, so the DM never sees one as both taken and waiting
   // what the players' devices hear about the game: the campaign's name, and whether a session is on. Nothing else, whatever the DM side knows
   Live.VIEW = P({ name: T(60), on: Y });
+  // Changes, which are counted and confirmed (courier.js). A list for each kind, with what it can't do without: anything that lacks that is refused as a whole, never half read. A change is named by the courier's name and count, as in "9f2c11ab-41"
+  const must = (need, shape) => { const f = P(shape); return (v) => { const o = f(v); return o && need.every((k) => o[k] !== undefined) ? o : null; }; }, one = (...l) => (v) => (l.includes(v) ? v : undefined), A = N(1, 9999), read = (l) => (v) => { const t = v && typeof v === "object" && typeof v.t === "string" && Object.prototype.hasOwnProperty.call(l, v.t) ? v.t : "", o = t && l[t](v); return o ? { t, ...o } : null; };
+  Live.TYPES = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"];
+  const hurts = must(["n", "type"], { n: A, type: one("", ...Live.TYPES) }), parts = (v) => { const l = Array.isArray(v) && v.length && v.length <= 4 ? v.map(hurts) : [null]; return l.includes(null) ? undefined : l; };
+  // what a DM may send to a player. by: who or what it comes from, as the DM typed it
+  Live.DO = { hit: must(["parts"], { by: T(60), parts }) };
+  // what a player's device answers. how: what they chose. hp, temp: what it did, in amounts. took: after resistances, of: before
+  Live.TOLD = { took: must(["re", "how"], { re: ID, how: one("take", "cant"), hp: N(-9999, 9999), temp: N(-9999, 9999), took: N(0, 99999), of: N(0, 99999), why: L(T(80), 6), fail: N(0, 3), dies: Y, dead: Y, none: Y, ended: T(60) }) };
+  Live.order = read(Live.DO); Live.answer = read(Live.TOLD);
   Live.card = (v) => { const c = Live.CARD(v); return c && c.hp ? c : null; }; Live.view = (v) => { const w = Live.VIEW(v); return w && w.on !== undefined ? w : null; }; }
 
 // ---------- what this device keeps for live games ----------
 // Its own database, so an older version of the app can still open the characters. Every store is made at the start: raising the version number would lock older versions out.
-//   campaigns  DM: id → {id, name, ed, room, key, made, on, t}        seats     DM: "campaign/seat" → {id, camp, name, dev, hash, card, seen, t}
-//   fights, monsters, post   DM, for later steps                      link      player: character id → {room, seat, key, name, on, t}
+//   campaigns  DM: id → {id, name, ed, room, key, made, on, t, own}        seats     DM: "campaign/seat" → {id, camp, name, dev, hash, card, seen, t}
+//   post       DM: "campaign/seat" → what was sent to that player and what they answered: see post.js. A campaign's own names the window that runs it, and only that one may change these
+//   link       player: character id → {room, seat, key, name, on, t, own, q, told}. own: the window that holds this character's place. q, told: changes on their way in and out: see post.js
+//   fights, monsters         DM, for later steps
 // The keys are what lets a device into its campaign. They stay here: never in the character, the PDF, a report or the log.
 const Union = {
   db: null, STORES: ["campaigns", "seats", "fights", "monsters", "link", "post"],
@@ -48,6 +59,8 @@ const Union = {
   async tx(st, mode, fn) { const d = await this.open(); return new Promise((ok, no) => { const t = d.transaction(st, mode), r = fn(...[].concat(st).map((s) => t.objectStore(s))); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error || new Error("not saved")); }); },
   get(st, k) { return this.tx(st, "readonly", (o) => o.get(k)); }, put(st, k, v) { return this.tx(st, "readwrite", (o) => o.put(v, k)); }, del(st, k) { return this.tx(st, "readwrite", (o) => o.delete(k)); },
   under: (p) => IDBKeyRange.bound(p + "/", p + "0", false, true), // "/" comes just before "0", so this is every key that starts with "p/"
+  // reads one record, changes it and writes it in one go, so two windows can't undo each other's work. f changes the record it is given; if it returns false nothing is written, and if it returns null the record is not this window's to use. Gives back the record, or null
+  edit(st, k, f) { let out = null; return this.tx(st, "readwrite", (o) => { const r = o.get(k); r.onsuccess = () => { const v = r.result, y = f(v); if (y === null) return; out = v; if (y !== false) o.put(v, k); }; }).then(() => out); },
   all(st, p) { return this.tx(st, "readonly", (o) => o.getAll(p === undefined ? undefined : this.under(p))); }
 };
 
