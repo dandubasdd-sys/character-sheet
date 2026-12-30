@@ -8,7 +8,7 @@ const Party = {
     const id = S.id; if (!Live.on() || !Live.relay || !id) return this.stop(); if (this.id === id && this.line && !this.over) { this.sent = ""; this.soon(); this.tk.back(); return this.draw(); }
     this.stop(); this.id = id; const mine = (this.begun = (async () => { const l = await Union.get("link", id).catch(() => null); if (this.id !== id || !Live.on()) return false; this.link = l || null; if (l) await this.claim(); return this.id === id && !!l && this.link === l; })()); if (await mine) { this.pile = Date.now(); this.connect(); this.tk.back(); this.fresh(); } this.draw();
   },
-  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Turns.f = null; Turns.knew = false; Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null, free: false }); this.draw(); },
+  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Turns.f = Turns.out = null; Turns.knew = false; Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null, free: false }); this.draw(); },
   // The newest window with this character holds its place. Only that one may take changes and answer them, and it is checked in every write
   // since: when the connection was begun that the relay has just let in. If another window has taken the place after that, this news is old, and that window stays
   async claim(since) {
@@ -133,8 +133,9 @@ const Party = {
   now() {
     if (!this.tk || !S.ready || S.id !== this.id || !Live.on() || this.over) return null; const D = (S.x.live || []).filter((n) => n.st), see = D.find((n) => n.see); if (see) return { k: "see", id: "see " + see.id, n: see };
     const c = D.find((n) => n.c && n.c.dc && n.c.on === S.x.conc); if (c) return { k: "conc", id: "conc " + c.id, n: c };
-    const q = this.asked(); if (q && Turns.shut !== q.id) return { k: "init", id: q.id, i: q }; const a = this.tk.says[0]; if (a) return { k: "say", id: a.id, i: a };
-    const w = this.waits(), i = w[0]; if (w.length < 2 && Date.now() - this.pile > 4000) this.pile = 0; return !i ? null : this.pile && w.length > 1 && !this.typing ? { k: "list", id: "list " + w.map((i) => i.id).join(), l: w } : { k: "ask", id: i.id, i };
+    const q = this.asked(); if (q && Turns.shut !== q.id) return { k: "init", id: q.id, i: q }; 
+    const w = this.waits(), i = w[0]; if (w.length < 2 && Date.now() - this.pile > 4000) this.pile = 0; const c1 = !i ? null : this.pile && w.length > 1 && !this.typing ? { k: "list", id: "list " + w.map((i) => i.id).join(), l: w } : { k: "ask", id: i.id, i }, a = this.tk.says[0];
+    return a && (!c1 || c1.id === this.shut) ? { k: "say", id: a.id, i: a } : c1; // the answer to a martial check never pushes aside a hit that is being worked out, but a hit that was closed doesn't hold it up
   },
   // the DM asks for initiative. Once it is closed, to look at the sheet first, it keeps only its line in the bar, so a hit that comes meanwhile isn't held up
   asked() { return this.tk && S.ready && S.id === this.id && Live.on() && !this.over && this.session() ? this.tk.asks[0] : null; },

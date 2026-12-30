@@ -2,7 +2,7 @@
    Every action takes a fight and gives back the next one, or null if there is nothing to do. The one it was given is never changed.
    A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, later: it is kept for another night, and kept: it was once, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, checks: the martial checks that wait for the DM: [{id: the message, seat, on: the monster, m: its name as the player saw it, d: the die, pb}], n: how many steps, past: the last ones, for Undo: {n, w: what it did, in words, s: the fight before it, to: what it sent to players' sheets, seat → {id: the change, w: in words}}}
    Everyone in it, x:  {id, k: "p" a player with a sheet, "s" a simple entry, "m" a monster, "a" an ally; name, no: its number, let: its letter while it is hidden, hid, ini, bon, dex, acted: the last round it had a turn in, late: the round it came in the middle of, until it has a number, ask: the question for a player's initiative}
-     players: seat, and nothing else, because their numbers live on their sheet. The others: hp, max, temp, ac, cond, note, def: {r, i, v} (resists, immune, vulnerable), b: which stat block, out: players know it is down, word: the DM's own word for an ally */
+     players: seat, and nothing else, because their numbers live on their sheet. The others: hp, max, temp, ac, cond, note, def: {r, i, v} (resists, immune, vulnerable), b: which stat block, out: players know it is down, word: the DM's own word for an ally, of: the seat of the player it stands in for */
 "use strict";
 const Fight = {
   PAST: 100, MOST: 60, CORE: ["st", "round", "turn", "list", "nos", "lets"],
@@ -20,8 +20,8 @@ const Fight = {
   count(f) { f.nos = {}; f.lets = {}; for (const x of f.list) { delete x.no; delete x.let; this.give(f, x); } },
 
   // ---------- set up ahead ----------
-  // Kept for another night: the monsters and simple entries, without the party and without numbers for initiative. null if there is nobody to keep
-  keep(f) { const list = f.list.filter((x) => x.k !== "p").map(({ ini, ask, late, ...x }) => ({ ...x, acted: 0 })); if (f.st !== "set" || !list.length) return null; const g = { ...f, n: f.n + 1, later: true, kept: true, list, past: [] }; this.count(g); return g; },
+  // Kept for another night: the monsters and simple entries, without the party, without whoever stands in for one of them, and without numbers for initiative. null if there is nobody to keep
+  keeps: (x) => x.k !== "p" && !x.of, keep(f) { const list = f.list.filter(this.keeps).map(({ ini, ask, late, ...x }) => ({ ...x, acted: 0 })); if (f.st !== "set" || !list.length) return null; const g = { ...f, n: f.n + 1, later: true, kept: true, list, past: [] }; this.count(g); return g; },
   // and opened again, with whoever is in the party by then. The party comes first, so that nobody is left out of a very big fight
   open(f, party, t) { const { later, ...g } = structuredClone(f), l = g.list; g.list = []; g.t = t; const p = party.length ? this.act(g, { t: "add", list: party }) : g; return this.act(p, { t: "add", list: l }) || p; },
   // what is in it, in words
@@ -104,7 +104,9 @@ const Fight = {
 
   // ---------- martial checks ----------
   // A player sizes up a monster they can see: a free d20 and their proficiency bonus, at any time. It waits beside the fight, where Undo doesn't reach. A new one from the same player takes the place of the last. null: there is no such monster for them to see
-  check(f, seat, b, id) { const x = f && f.st === "on" && f.id === b.f && f.list.find((y) => y.id === b.on); return !x || x.k !== "m" || x.hid || x.out ? null : { ...f, n: f.n + 1, checks: (f.checks || []).filter((c) => c.seat !== seat).concat({ id, seat, on: x.id, m: this.label(f, x), d: b.d, pb: b.pb }) }; },
+  check(f, seat, b, id) { const x = f && f.st === "on" && f.id === b.f && f.list.find((y) => y.id === b.on); return !x || x.k !== "m" || x.hid || x.out ? null : { ...f, n: f.n + 1, checks: this.swap(f.checks || [], { id, seat, on: x.id, m: this.label(f, x), d: b.d, pb: b.pb }) }; },
+  // in the same place in the list, so nothing moves on the DM's screen
+  swap(l, c) { const i = l.findIndex((x) => x.seat === c.seat); return i < 0 ? l.concat(c) : l.map((x, j) => (j === i ? c : x)); },
   answered(f, id) { const l = f.checks || []; return l.some((c) => c.id === id) ? { ...f, n: f.n + 1, checks: l.filter((c) => c.id !== id) } : null; },
 
   // ---------- what players may know ----------

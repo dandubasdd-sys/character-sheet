@@ -210,9 +210,9 @@ If an app update arrives during a session, it waits until the session ends. Toda
 
 ### Keeping the screen on
 
-During a fight the app asks the device to keep its screen on. On iPhones, home screen apps can do this [from iOS 18.4](https://developer.apple.com/documentation/safari-release-notes/safari-18_4-release-notes.md). On older ones, the app suggests a longer Auto-Lock time for the evening.
+During a fight the app asks the device to keep its screen on. On iPhones, home screen apps can do this [from iOS 18.4](https://developer.apple.com/documentation/safari-release-notes/safari-18_4-release-notes.md). On older ones, the app suggests a longer Auto-Lock time for the evening. A browser lets go of the screen whenever the page is hidden, so the app asks again each time it is back. If the laptop is gone, or nobody has touched the DM’s page for an hour, the screen may go off again.
 
-“You’re next” changes the bar’s colour and wording, and vibrates on Android. iPhones don’t let web apps vibrate.
+“You’re next” changes the bar’s colour and wording, and vibrates on Android. So do “Your turn” and anything that needs an answer. iPhones don’t let web apps vibrate.
 
 ## The DM side
 
@@ -224,7 +224,7 @@ Turn order, damage and timers live in one file that has no screen code in it. Te
 
 **Undo is a copy, not a calculation.** The fight as it was before each action is kept for 100 steps, about 1 MB for a big fight. Undo puts the last copy back. The first version had every action work out its own reverse, which is a new chance for a mistake with every feature added.
 
-Players’ sheets are the exception, because they aren’t part of that record. When a step you undo had changed a sheet, the app sends that player an undo as well.
+Players’ sheets are the exception, because they aren’t part of that record. So each step also remembers which changes it sent to whom. Undo puts the copy back and sends an undo for each of those, saved together, and the button says all of it first: “Undo: 12 to Wren, 6 to Goblin 2”. Something sent to players alone is a step too. A change that was already taken back another way comes off its step, so nothing is given back twice. If a step had reached a sheet and no session is running, nothing is undone and the page says so.
 
 | Action | What it does |
 | --- | --- |
@@ -276,10 +276,22 @@ An ally’s word is worked out on your laptop: Unhurt, Hurt, Bloodied at half HP
 
 ### Martial check
 
-1. The player’s device sends the die and their proficiency bonus.
+1. The player presses **Check** beside a monster in the turn order, and types what the d20 shows or rolls in the app. Their device sends the die and the proficiency bonus.
 2. Your screen shows the total, the monster’s HP, and buttons for Unhurt, Hurt, Bloodied, Nearly down and your own words. Bloodied is marked for you at half HP or less.
 3. At exactly 1 HP the answer is already filled in as **“One rat”**.
 4. Your answer goes to that one device, and the relay keeps no copy.
+
+A check never touches a sheet. Like the question for initiative, it is in no list and not in “While you were away”. Each player can have one open, and asking again replaces it. A check on something hidden, gone or in another fight gets the same “no answer” as one on nothing at all, so it can’t be used to look for hidden monsters. Checks are kept beside the fight and not in the copies for Undo, so an answered one doesn’t come back.
+
+### Fights set up ahead
+
+**Keep it for later** puts a fight away with its monsters and without the party. The party is added when it is opened, so it matches who is there that night.
+
+### The backup file
+
+A text file with one campaign: its name, the party’s names and last numbers, every fight, and your own monsters. It holds no keys, so whoever finds it can’t get into the game. Unanswered changes, open questions and the steps for Undo are left out, because a player may have answered after the file was saved, and sending again would count a hit twice.
+
+Opening one always makes a new campaign and changes nothing that is there. The file is treated like a message from a stranger: every part is checked for its kind, shape and size, and what can’t be read is left out and counted. Each player then leaves the old campaign on their device, joins with a code, and you let them in to their old place.
 
 ## Joining, trust and privacy
 
@@ -382,12 +394,13 @@ Everything stays in the one GitHub repository you already have.
 | --- | --- | --- |
 | `courier.js` | Counting, keeping and confirming changes. No screen or network code. It came from the trial, which passed the tests above, and now also checks everything it is given | Both sides and tests |
 | `post.js` | What a change means on each side: waiting, answered, pushed through, taken back, undone. No screen or network code either | Both sides and tests |
-| `live.js` | The connection: keys, joining, reconnecting | Both sides |
+| `live.js` | The connection: keys, joining, reconnecting. Also keeping the screen on | Both sides |
 | `party.js` | The session bar, prompts, and working out the live numbers | Player side |
 | `fight.js` | The rules of a fight, with no screen code | DM side and tests |
-| `turns.js` | Whose turn it is, the turn order, End turn, and the question for initiative | Player side |
+| `turns.js` | Whose turn it is, the turn order, End turn, the question for initiative, martial checks, and vibrating | Player side |
 | `dm.html`, `dm.js`, `dm.css` | The DM's page: the campaign, the party, and sending changes | DM side |
-| `battle.js`, `monsters-2024.json` | The fight on screen: setting up, attacks, stat blocks, your own monsters | DM side |
+| `battle.js`, `monsters-2024.json` | The fight on screen: setting up, attacks, stat blocks, your own monsters, martial checks | DM side |
+| `backup.js` | Making a backup file, and reading one | DM side and tests |
 | `relay/` | The Cloudflare service | Cloudflare only |
 
 Version 1.4 already changed damage, healing and saving in the existing files. Two small changes came with the live part: during a session the sheet holds its redraw while a finger is down, and the page’s security rule has the relay’s address. The PDF’s own code does not change.
