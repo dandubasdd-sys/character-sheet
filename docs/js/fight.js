@@ -61,7 +61,7 @@ const Fight = {
       const x = f.list.find((y) => y.id === a.id); if (!x) return ""; const was = JSON.stringify(x), w = Fight.label(f, x); if (a.name && a.name !== x.name) { x.name = a.name; if (!Fight.party(x)) { delete x.no; delete x.let; Fight.give(f, x); } } if (x.k !== "p") { if (Number.isInteger(a.max) && a.max > 0) x.max = a.max; if (Number.isInteger(a.hp)) x.hp = Math.max(0, a.hp); x.hp = Math.min(x.hp, x.max); if (Number.isInteger(a.temp)) x.temp = Math.max(0, a.temp); if (a.ac !== undefined) x.ac = a.ac; Fight.up(f, x); }
       for (const k of ["note", "word"]) if (a[k] !== undefined) { if (a[k]) x[k] = a[k]; else delete x[k]; } return JSON.stringify(x) === was ? "" : w + " changed"; },
     name(f, a) { if (!a.name || a.name === f.name) return ""; f.name = a.name; return "Name changed"; },
-    over(f) { if (f.st === "over") return ""; f.st = "over"; return "The fight is over"; }, again(f) { if (f.st !== "over") return ""; f.st = f.round ? "on" : "set"; return "The fight goes on"; }
+    over(f) { if (f.st === "over") return ""; f.st = "over"; for (const x of f.list) delete x.ask; return "The fight is over"; }, again(f) { if (f.st !== "over") return ""; f.st = f.round ? "on" : "set"; return "The fight goes on"; }
   },
   // While a fight is being set up there is nothing to undo: everything can simply be changed. From the start on, each step keeps the fight as it was before it
   act(f, a) {
@@ -74,8 +74,12 @@ const Fight = {
 
   // ---------- what comes from players ----------
   // The question for a player's initiative went out. l: id → the name of that change
-  asked(f, l) { return { ...f, list: f.list.map((x) => (l[x.id] ? { ...x, ask: l[x.id] } : x)) }; },
-  // The answer. It isn't a step: it goes into every copy that Undo keeps, so taking back an earlier hit doesn't lose it
+  asked(f, l) { const put = (c) => ({ ...c, list: c.list.map((x) => (l[x.id] && (x.ini === undefined || c === f) ? { ...x, ask: l[x.id] } : x)) }); return { ...put(f), past: f.past.map((p) => ({ ...p, s: JSON.stringify(put(JSON.parse(p.s))) })) }; },
+  // The questions that are open: name of the change → who was asked
+  asks: (f) => new Map((f ? f.list : []).filter((x) => x.ask).map((x) => [x.ask, x])),
+  // an older copy came back with a question that has been taken back since. It isn't open any more
+  shut(f, open) { return { ...f, list: f.list.map((x) => { if (!x.ask || open.has(x.ask)) return x; const { ask, ...y } = x; return y; }) }; },
+  // The answer. It isn't a step: it goes into every copy that Undo keeps, so taking back an earlier hit doesn't lose it. The question does too
   rolled(f, seat, ask, n) {
     const x = f && f.list.find((y) => y.k === "p" && y.seat === seat && !!ask && y.ask === ask); if (!x || !Number.isInteger(n)) return null; const put = (c) => { const g = structuredClone(c), y = g.list.find((y) => y.id === x.id); if (y && (y.ini === undefined || y.ask === ask)) this.DO.ini(g, { id: y.id, n }); return g; }; const g = { ...f, ...put(this.core(f)), n: f.n + 1 };
     g.past = f.past.map((p) => ({ ...p, s: JSON.stringify(put(JSON.parse(p.s))) })); return g;

@@ -8,12 +8,14 @@ const Post = {
   fresh: () => ({ c: Courier.fresh(), l: [] }), sound: (r) => !!r && Courier.sound(r.c) && Array.isArray(r.l) && r.l.every((x) => x && typeof x.id === "string" && !!x.b),
   // sends a change to a player. Gives back its name, or "" if it can't be sent
   give(r, to, b) { b = Live.order(b); const open = (x) => !x.a && !x.z && !x.lost, n = b && r.l.filter(open).length < this.LIST && Courier.put(r.c, to, b); if (!n) return ""; const id = r.c.e + "-" + n; r.l.push({ id, b, t: Date.now() }); while (r.l.length > this.LIST) r.l.splice(r.l.findIndex((x) => !open(x)), 1); return id; }, // one that is still open is never dropped
+  // a question for a player, or taking one back. It isn't a change to their sheet, so it is in no list
+  tell(r, to, b) { b = Live.order(b); const n = b && Courier.put(r.c, to, b); return n ? r.c.e + "-" + n : ""; },
   // puts a waiting change through, or takes one back. "" if there is nothing to do
   order(r, to, id, t) { const x = r.l.find((y) => y.id === id); if (!x || x.z || x.u || x.lost || (t === "push" && (x.a || x.p)) || !Courier.put(r.c, to, Live.order({ t, re: id }))) return ""; x[t === "push" ? "p" : "u"] = 1; delete x.ask; return id; },
   // This player has joined again, from a new device or after leaving. What the old device had received but not answered is not on the new one, so the DM is told and can send it again
   moved(r, to) { const out = Courier.waiting(r.c, to).map((m) => r.c.e + "-" + m.n); for (const x of r.l) { delete x.p; delete x.u; if (!x.a && !x.z && !out.includes(x.id)) x.lost = 1; } },
-  // something arrived from a player: "new", "again", "early" or "bad", as Courier.take says
-  heard(r, m) { const k = Courier.take(r.c, m); if (k !== "new") return k; const b = Live.answer(r.c.inbox.pop().b), x = b && r.l.find((y) => y.id === b.re); if (x) { delete b.re; delete x.lost; if (b.t === "please") x.ask = 1; else if (this.UNDONE.includes(b.how)) { x.z = b; delete x.ask; delete x.u; } else { x.a = b; delete x.z; } } return k; },
+  // something arrived from a player: "new", "again", "early" or "bad", as Courier.take says. turn(b): what belongs to the fight and not to a change
+  heard(r, m, turn) { const k = Courier.take(r.c, m); if (k !== "new") return k; const b = Live.answer(r.c.inbox.pop().b); if (b && (b.t === "rolled" || b.t === "endturn")) { if (turn) turn(b); return k; } const x = b && r.l.find((y) => y.id === b.re); if (x) { delete b.re; delete x.lost; if (b.t === "please") x.ask = 1; else if (this.UNDONE.includes(b.how)) { x.z = b; delete x.ask; delete x.u; } else { x.a = b; delete x.z; } } return k; },
   UNDONE: ["back", "own", "drop", "gone"],
   // where a change is: "way" (their device doesn't have it yet), "wait" (it does, and they haven't answered), "done", "undone" or "lost". did: what the player's numbers say is already in the sheet
   where(r, to, x, did) { return x.z ? "undone" : x.a ? "done" : (did || []).includes(x.id) ? "in" : x.lost ? "lost" : Courier.waiting(r.c, to).some((m) => r.c.e + "-" + m.n === x.id) ? "way" : "wait"; }
@@ -33,7 +35,8 @@ class Taker {
   constructor(h) { this.h = h; this.line = Promise.resolve(); this.last = 0; this.n = 0; }
   queue(f) { const p = this.line.then(f); this.line = p.catch((e) => { this.h.oops(e); }); return p.catch(() => false); }
   get inbox() { const l = this.h.link(); return l && l.q ? l.q.inbox : []; } // what has arrived and isn't dealt with, oldest first
-  get waits() { const D = this.h.done(); return D ? this.inbox.filter((i) => !Post.ORDERS.includes(i.b.t) && !D.some((n) => n.id === i.id)) : []; } // waiting for the player. One that is in the sheet already only waits for its save
+  get waits() { const D = this.h.done(); return D ? this.inbox.filter((i) => !Post.ORDERS.includes(i.b.t) && i.b.t !== "init" && !D.some((n) => n.id === i.id)) : []; } // waiting for the player. One that is in the sheet already only waits for its save
+  get asks() { return this.inbox.filter((i) => i.b.t === "init"); } // the DM asks for initiative. That never touches the sheet
   // a message from the DM: "do" is a change, "ok" confirms what was sent from here
   arrive(m) {
     return this.queue(async () => {
@@ -53,7 +56,7 @@ class Taker {
   async settle() { const l = this.owes(); if (l.length) { if (!(await this.h.save())) return false; for (const n of l) if (!(await this.tell(n))) return false; } for (let i; (i = this.inbox.find((x) => Post.ORDERS.includes(x.b.t))); ) if (!(await this.obey(i))) return false; return true; }
   // the DM puts a change through, or takes it back. Whether the player answered first is settled by the order in the queue: a push for something already answered does nothing
   async obey(i) {
-    const D = this.h.done(), w = this.waits.find((x) => x.id === i.b.re), n = D && D.find((x) => x.id === i.b.re); if (!D) return false;
+    if (this.asks.some((x) => x.id === i.b.re)) return this.clear([i.id, i.b.re]); const D = this.h.done(), w = this.waits.find((x) => x.id === i.b.re), n = D && D.find((x) => x.id === i.b.re); if (!D) return false;
     if (i.b.t === "push") return (!w || (await this.apply(w, { k: "push" }))) && this.clear([i.id]); if (w) return this.clear([i.id, w.id], { t: "took", re: w.id, how: "drop" }); if (n && n.st && !(await this.undo(n, "back"))) return false; return this.clear([i.id], n ? null : { t: "took", re: i.b.re, how: "gone" });
   }
   // off the waiting list, with an answer if there is one to give
@@ -61,7 +64,9 @@ class Taker {
   async undo(n, how) { if (!(await this.h.first())) return false; await this.h.back(n, (a) => { n.st = 0; n.a = { how, ...a }; }); return !n.st && (await this.h.save()) && this.tell(n); }
   // the player takes back their own answer, or asks the DM to undo something
   own(id) { return this.queue(async () => { if (!(await this.h.edit(() => false)) || !(await this.settle())) return false; const n = this.h.done().find((x) => x.id === id), y = !!n && !!n.st && (await this.undo(n, "own")); this.h.shown(); return y; }); }
-  please(id) { return this.queue(() => this.clear([], { t: "please", re: id })); }
+  please(id) { return this.say({ t: "please", re: id }); }
+  say(b) { return this.queue(() => this.clear([], b)); } // something for the DM that answers nothing
+  reply(id, b) { return this.queue(async () => { const y = this.asks.some((x) => x.id === id) && (await this.clear([id], b)); this.h.shown(); return y; }); } // the answer to a question, once
   back() { return this.queue(async () => { await this.settle(); this.flush(); this.h.shown(); }); } // when the character is opened, and after every new connection
   // the player's answer to a change. True once it is in the sheet and saved
   take(id, how) { return this.queue(async () => { if (!(await this.h.edit(() => false))) return false; const i = this.waits.find((x) => x.id === id), y = !!i && (await this.apply(i, how)); this.h.shown(); return y; }); }

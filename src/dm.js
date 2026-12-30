@@ -25,9 +25,9 @@ const G = {
   known(l) { this.posts = {}; for (const r of l) if (Post.sound(r)) this.posts[r.seat] = r; },
   // the newest window runs the campaign, and only that one may write what was sent and answered. The relay sees to it that there is only one connection
   claim() { const c = this.c; return c && Union.edit("campaigns", c.id, (v) => { if (!v) return null; v.own = this.me; }).catch(() => {}); },
-  // Some players' records, and the fight with them: read, changed and saved in one go, or not at all. Nothing is sent, and nothing confirmed, before this has worked. f gives false if there is nothing to save. Gives back null if another window runs this campaign now
+  // Some players' records, and the fight with them: read, changed and saved in one go, or not at all. Nothing is sent, and nothing confirmed, before this has worked. f gives false if there is nothing to save. fight() gives the fight to save, once the players' records are done. Gives back null if another window runs this campaign now
   async record(ids, f, fight) {
-    const c = this.c; let out = null; await Union.tx(["campaigns", "post", "fights"], "readwrite", (a, p, w) => { const q = a.get(c.id); q.onsuccess = () => { if (!q.result || q.result.own !== this.me) return; out = {}; if (fight) w.put(fight, c.id + "/" + fight.id); for (const id of ids) { const k = c.id + "/" + id, g = p.get(k); g.onsuccess = () => { const r = Post.sound(g.result) ? g.result : { ...Post.fresh(), seat: id }; if (f(r, id) !== false) p.put(r, k); out[id] = r; }; } }; });
+    const c = this.c; let out = null, left = ids.length; await Union.tx(["campaigns", "post", "fights"], "readwrite", (a, p, w) => { const q = a.get(c.id); q.onsuccess = () => { if (!q.result || q.result.own !== this.me) return; out = {}; const end = () => { const g = fight && fight(); if (g) w.put(g, c.id + "/" + g.id); }; if (!left) end(); for (const id of ids) { const k = c.id + "/" + id, g = p.get(k); g.onsuccess = () => { const r = Post.sound(g.result) ? g.result : { ...Post.fresh(), seat: id }; if (f(r, id) !== false) p.put(r, k); out[id] = r; if (!--left) end(); }; } }; });
     if (out && this.c === c) for (const id in out) if (this.seats[id]) this.posts[id] = out[id]; return out;
   },
   async post(id, f) { const out = await this.record([id], f); return out && out[id]; },
@@ -47,7 +47,7 @@ const G = {
   nudge() { if (this.live && this.st === "up") for (const id of this.here) if (this.posts[id] && Courier.waiting(this.posts[id].c, id).length && Date.now() - (this.last[id] || 0) > 4000) this.flush(id); },
   async arrived(m) {
     const id = m.from; if (typeof id !== "string" || !Object.prototype.hasOwnProperty.call(this.seats, id)) return; if (m.k === "ok") { await this.post(id, (r) => Courier.ok(r.c, m)); this.last[id] = Date.now(); return; }
-    let k = ""; const r = await this.post(id, (r) => (k = Post.heard(r, m)) === "new" && undefined); if (r && (k === "new" || k === "again")) this.line.send(Courier.answer(r.c, id));
+    let k = "", g = null; const out = await this.record([id], (r) => (k = Post.heard(r, m, (b) => { g = B.heard(id, b); })) === "new" && undefined, () => g), r = out && out[id]; if (r && g) { B.f = g; B.tell(); } if (r && (k === "new" || k === "again")) this.line.send(Courier.answer(r.c, id));
   },
 
   // ---------- the connection ----------
@@ -111,7 +111,7 @@ const G = {
     if (m.k === "in") this.knocks = []; // it tells about everyone waiting again
     if (m.k === "knock" && m.b) { const b = m.b, k = { at: b.at, key: b.key, name: Live.text(40)(b.name) || "Someone", dev: Live.text(40)(b.dev) || "" }; if (typeof k.at === "string" && k.at.length <= 40 && /^[0-9a-f]{64}$/.test(k.key) && this.knocks.length < 20) this.knocks = this.knocks.filter((x) => x.at !== k.at).concat(k); }
     if (m.k === "gone") this.knocks = this.knocks.filter((x) => x.at !== m.at);
-    if (m.k === "let") { const w = Object.values(this.wait).find((x) => x.at === m.at); this.knocks = this.knocks.filter((x) => x.at !== m.at); if (w) { clearTimeout(w.t); delete this.wait[w.id]; if (m.ok && !w.fresh) this.queue(() => this.post(w.id, (r) => Post.moved(r, w.id)).then(() => this.draw())); if (!m.ok) { this.undo(w); this.say("They left before you let them in. Ask them to try again."); } } this.settle(); } this.draw();
+    if (m.k === "let") { const w = Object.values(this.wait).find((x) => x.at === m.at); this.knocks = this.knocks.filter((x) => x.at !== m.at); if (w) { clearTimeout(w.t); delete this.wait[w.id]; if (m.ok && !w.fresh) this.queue(() => this.post(w.id, (r) => Post.moved(r, w.id)).then(() => B.again(w.id)).then(() => this.draw())); if (!m.ok) { this.undo(w); this.say("They left before you let them in. Ask them to try again."); } } this.settle(); } this.draw();
   },
   // first their place in the room, then the door. id: someone in the party who has changed device
   async letIn(k, id) {
@@ -163,7 +163,7 @@ const Send = ({ s }) => {
     const v = (k) => String(new FormData(f).get(k) || "").trim(), amt = (k) => (/^[1-9]\d{0,3}$/.test(v(k)) ? Number(v(k)) : 0), n = amt("n"), n2 = t === "hit" && v("n2") ? amt("n2") : -1; if (!n) return f.elements.n.focus(); if (!n2) return f.elements.n2.focus(); const by = Live.text(60)(v("by")) || B.by() || undefined;
     all(f, (x) => (t === "hit" ? { t, by, parts: [{ n, type: v("type") }].concat(n2 > 0 ? [{ n: n2, type: v("type2") }] : []), ...(isDown(x) && v("crit") ? { crit: true } : {}) } : { t, by, n })); for (const k of ["n", "n2"]) if (f.elements[k]) f.elements[k].value = ""; if (f.elements.crit) f.elements.crit.checked = false; f.elements.n.focus();
   }, b = (t, w, cls) => html`<button type="button" class=${cls} onClick=${(e) => go(e.target.form, t)}>${w}</button>`;
-  return html`<form class="dmq" onSubmit=${(e) => { e.preventDefault(); go(e.target, "hit"); }}><h3>Send</h3><div class="dmqr"><label><span>Amount</span><input name="n" inputmode="numeric" maxlength="4" autocomplete="off" /></label><label><span>Damage type</span><${Types} n="type" /></label></div>
+  return html`<form class="dmq" onInput=${() => { if (B.on) B.hold(); }} onSubmit=${(e) => { e.preventDefault(); go(e.target, "hit"); }}><h3>Send</h3><div class="dmqr"><label><span>Amount</span><input name="n" inputmode="numeric" maxlength="4" autocomplete="off" /></label><label><span>Damage type</span><${Types} n="type" /></label></div>
     ${G.two ? html`<div class="dmqr"><label><span>And</span><input name="n2" aria-label="Second amount" inputmode="numeric" maxlength="4" autocomplete="off" /></label><label><span>Second type</span><${Types} n="type2" /></label></div>` : html`<button type="button" class="lnk" onClick=${() => { G.two = true; G.draw(); }}>Add a second damage type</button>`}
     <label><span>From (they see this)</span><input name="by" maxlength="60" autocomplete="off" placeholder=${B.by()} /></label>${down ? html`<label class="ck"><input type="checkbox" name="crit" /> <span>Critical hit: two failed death saves</span></label>` : ""}
     ${others.length ? html`<fieldset><legend>Also send to</legend>${others.map((x) => html`<label class="ck" key=${x.id}><input type="checkbox" name="to" value=${x.id} /> <span>${x.name}${G.here.has(x.id) ? "" : " (not here)"}</span></label>`)}</fieldset>` : ""}<div class="btns">${b("hit", "Damage", "red")}${b("heal", "Heal", "heal")}${b("temp", "Temporary HP", "")}</div>

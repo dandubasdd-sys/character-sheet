@@ -8,7 +8,7 @@ const Party = {
     const id = S.id; if (!Live.on() || !Live.relay || !id) return this.stop(); if (this.id === id && this.line && !this.over) { this.sent = ""; this.soon(); this.tk.back(); return this.draw(); }
     this.stop(); this.id = id; const mine = (this.begun = (async () => { const l = await Union.get("link", id).catch(() => null); if (this.id !== id || !Live.on()) return false; this.link = l || null; if (l) await this.claim(); return this.id === id && !!l && this.link === l; })()); if (await mine) { this.pile = Date.now(); this.connect(); this.tk.back(); this.fresh(); } this.draw();
   },
-  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null, free: false }); this.draw(); },
+  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Turns.f = null; Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null, free: false }); this.draw(); },
   // The newest window with this character holds its place. Only that one may take changes and answer them, and it is checked in every write
   // since: when the connection was begun that the relay has just let in. If another window has taken the place after that, this news is old, and that window stays
   async claim(since) {
@@ -59,10 +59,11 @@ const Party = {
     if (s === "over") { this.over = [code, why]; if (code === 1000 || (code === 4005 && why !== "not in this party")) this.forget(this.id); if (code === 1000 && this.bye) this.bye(true); } this.bar(); // "not in this party" may only mean that the relay has forgotten the campaign, so the link stays until the player says otherwise
   },
   heard(m) {
+    const l0 = this.session();
     if ((m.k === "do" || m.k === "ok") && m.from === "dm") return this.tk && this.tk.arrive(m); if (m.k === "in") return (this.begun = this.claim(this.line.began)).then(() => this.fresh()).then(() => this.tk && this.tk.back()); // the relay has just given this window the place
     if (m.k === "here" && Array.isArray(m.b)) { const is = m.b.includes("dm"); if (is && !this.dm) { this.dm = true; this.sent = ""; this.soon(); } this.dm = is; if (is && this.tk) this.tk.back(); this.tick(); }
-    else if (m.k === "now" && m.from === "dm" && m.b && m.b.view) { const w = Live.view(m.b.view), l = this.link; if (!w || !l) return; l.name = w.name || l.name; l.on = w.on; l.s = w.s || ""; l.t = Date.now(); this.keep(); if (w.e && l.old) this.recall(w.e); if (w.on && this.tk) this.tk.queue(() => S.ready && S.id === this.id && this.first()); this.sent = ""; this.soon(); } // the DM's screen says this when it has just connected, so it may have missed the last numbers
-    this.bar();
+    else if (m.k === "now" && m.from === "dm" && m.b && m.b.view) { const w = Live.view(m.b.view), l = this.link; if (!w || !l) return; l.name = w.name || l.name; l.on = w.on; l.s = w.s || ""; l.t = Date.now(); this.keep(); if (!w.on) Turns.hear(false); if (w.e && l.old) this.recall(w.e); if (w.on && this.tk) this.tk.queue(() => S.ready && S.id === this.id && this.first()); this.sent = ""; this.soon(); } // the DM's screen says this when it has just connected, so it may have missed the last numbers
+    else if (m.k === "now" && m.from === "dm" && m.b && m.b.fight !== undefined && l0) Turns.hear(m.b.fight); this.bar();
   },
   // This character has been in this game before, and its sheet still says what it took then. The last answers may never have reached the DM, so they go once more. e: the DM's record they belong to; what another game did stays here
   recall(e) { const tk = this.tk; if (tk) tk.queue(() => this.edit(this.id, (v) => { delete v.old; for (const k in v.told) if (k.startsWith(e + "-")) delete v.told[k]; })).then(() => tk.back()); },
@@ -132,17 +133,18 @@ const Party = {
   now() {
     if (!this.tk || !S.ready || S.id !== this.id || !Live.on() || this.over) return null; const D = (S.x.live || []).filter((n) => n.st), see = D.find((n) => n.see); if (see) return { k: "see", id: "see " + see.id, n: see };
     const c = D.find((n) => n.c && n.c.dc && n.c.on === S.x.conc); if (c) return { k: "conc", id: "conc " + c.id, n: c };
+    const q = this.tk.asks[0]; if (q && this.session()) return { k: "init", id: q.id, i: q };
     const w = this.waits(), i = w[0]; if (w.length < 2 && Date.now() - this.pile > 4000) this.pile = 0; return !i ? null : this.pile && w.length > 1 && !this.typing ? { k: "list", id: "list " + w.map((i) => i.id).join(), l: w } : { k: "ask", id: i.id, i };
   },
   // pile: when the app was opened, the phone unlocked or the connection came back. Two or more changes that had piled up until then come as one list
   pile: 0, hid: 0, at: null,
   awake() { if (document.hidden) this.hid = Date.now(); else if (this.hid) { if (Date.now() - this.hid > 3000) { this.pile = Date.now(); this.draw(); } this.hid = 0; } },
   // is what is on the screen still to be answered?
-  open(o) { if (!o || !S.ready || S.id !== this.id || this.over) return false; const n = o.n; return o.k === "see" ? !!n.see && !!n.st : o.k === "conc" ? !!(n.st && n.c && n.c.dc && n.c.on === S.x.conc) : (o.l || [o.i]).some((i) => this.waits().some((w) => w.id === i.id)); },
+  open(o) { if (!o || !S.ready || S.id !== this.id || this.over) return false; const n = o.n; return o.k === "init" ? this.tk.asks.some((i) => i.id === o.id) : o.k === "see" ? !!n.see && !!n.st : o.k === "conc" ? !!(n.st && n.c && n.c.dc && n.c.on === S.x.conc) : (o.l || [o.i]).some((i) => this.waits().some((w) => w.id === i.id)); },
   // drawn at once, and again as soon as the engine has said where it leaves the hit points. It lies under any dialog that is open
   async prompt() {
     const e = $("#lask"); if (!e) return; const n = ++this.pn, o = this.now(); if (!o || this.shut === o.id) { if (!o) this.shut = ""; this.pid = ""; return this.put(e, ""); }
-    if (o.k !== "ask") return o.k === "list" ? this.pileAsk(e, o, n) : this.put(e, o.k === "see" ? this.seen(o.n) : this.concAsk(o.n), o.id, o); const y = 200 - (Date.now() - o.i.t); if (y > 0 && this.pid !== o.id) { clearTimeout(this.pw); this.pw = setTimeout(() => this.prompt(), y); return this.put(e, ""); } // a change that is taken back at once doesn't flash up
+    if (o.k === "init") return this.put(e, Turns.ask(), o.id, o); if (o.k !== "ask") return o.k === "list" ? this.pileAsk(e, o, n) : this.put(e, o.k === "see" ? this.seen(o.n) : this.concAsk(o.n), o.id, o); const y = 200 - (Date.now() - o.i.t); if (y > 0 && this.pid !== o.id) { clearTimeout(this.pw); this.pw = setTimeout(() => this.prompt(), y); return this.put(e, ""); } // a change that is taken back at once doesn't flash up
     if (this.pid !== o.id) { this.yes = {}; this.typing = false; } const b = o.i.b; if (b.t === "cond" || b.t === "uncond") return this.put(e, this.condAsk(b), o.id, o);
     const hit = b.t === "hit", w = !hit ? { took: b.n } : this.sum(b, { k: "take", yes: this.yes }), h = hit ? this.sum(b, { k: "half", yes: this.yes }) : w, key = JSON.stringify([o.id, w.took, h.took, val("HP Current"), val("HP Temp"), hpMax()]), draw = () => { const s = this.key === key ? this.to : null; this.put(e, hit ? this.hitAsk(o.i, w, h, s) : this.gainAsk(b, s), o.id, o); }; draw(); if (this.key === key) return;
     let r = null; try { r = await hpSee([hit ? { hit: w.took, ...(b.crit ? { crit: 1 } : {}) } : b.t === "heal" ? { heal: b.n } : { temp: b.n }]); } catch (x) { return; } if (n !== this.pn) return; this.key = key; this.to = r[0]; draw();
@@ -179,12 +181,12 @@ const Party = {
   box: (h, x) => '<div class="fr">' + (x ? '<button type="button" class="bare lx" data-la="shut" aria-label="Look at the sheet first">' + ICO('<path d="M6 6l12 12M18 6 6 18"/>') + "</button>" : "") + h + "</div>",
   // pt: when this prompt slid in. A finger that was already on its way down can't have been aiming for it, so that tap doesn't count
   put(e, h, id, o) {
-    if ((h === this.ask0 && (!id || id === this.pid)) || this.waitFor("ask", () => this.prompt())) return; if (id && id !== this.pid) { this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } const t = $("#lamt", e), v = t ? t.value : "", f = t && document.activeElement === t;
-    this.at = o || null; e.innerHTML = this.ask0 = h; e.hidden = !h; e.classList.toggle("up", !!$("#lamt", e)); document.body.classList.toggle("lask", !!h); const u = $("#lamt", e); if (u) { u.value = v; if (f || !t) u.focus(); }
+    if ((h === this.ask0 && (!id || id === this.pid)) || this.waitFor("ask", () => this.prompt())) return; const same = id === this.pid; if (id && id !== this.pid) { this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } const t = $("#lamt", e), v = t && same ? t.value : "", f = t && same && document.activeElement === t;
+    this.at = o || null; e.innerHTML = this.ask0 = h; e.hidden = !h; e.classList.toggle("up", !!$("#lamt", e)); document.body.classList.toggle("lask", !!h); const u = $("#lamt", e); if (u) { u.value = v; if (f || (!u.dataset.calm && !(t && same))) u.focus(); }
   },
   async answer(k) {
     const o = this.at; if (!this.open(o) || this.going) return; const n = o.n; // what was on the screen when it was tapped, even if something else has arrived since
-    if (k === "shut") { this.shut = o.id; return this.draw(); } if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
+    if (k === "shut") { this.shut = o.id; return this.draw(); } if (o.k === "init") return Turns.answer(k, o); if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
     if (k === "fine" || k === "please") { delete n.see; if (k === "please") { this.tk.please(n.id); toast("Asked. Your DM sees it, and decides."); } return extras("Answered your DM"); }
     if (k === "each") { this.pile = 0; return this.draw(); } if (k === "all") { this.going = o.id; this.prompt(); try { await this.acceptAll(o.l); } finally { this.going = ""; this.draw(); } return; }
     if (o.k === "conc") { const c = n.c, fx = fxOn().filter((f) => f.mine); let held = k === "kept"; if (k === "roll") { held = concSave(c.dc); if (held === undefined) return; } if (!held) { c.lost = c.on; c.fx = fx; if (k === "lost") toast("Lost concentration on " + endConc(true) + "."); } delete c.dc; return extras(held ? "Kept concentration" : "Lost concentration"); }
@@ -209,11 +211,11 @@ const Party = {
       else if (this.session()) {
         const nm = esc(l.name || "Your game"), miss = this.missing();
         if (o && o[0] === 4001) h = say("This character is open somewhere else", "Your DM sees that one. What you change here is not saved.", b("here", "Use it here", "main"), 1); else if (o && o[0] === 4002) h = say("Update the app to join in", "Your DM is on a newer version.", b("update", "Update and join", "main"), 1);
-        else if (this.line && this.line.up && this.dm) h = say(nm, "Connected. Your DM sees your numbers.", b("info", "Details", "sm")); else if (this.line && this.line.up) h = say(nm, "Your DM's screen is away. Keep playing; it catches up by itself.", b("info", "Details", "sm")); else h = say(nm, "Reconnecting… Keep playing; your DM gets your numbers as soon as you are back.", b("info", "Details", "sm"), 1);
+        else if (Turns.f) h = Turns.bar(this.line && this.line.up ? (this.dm ? "" : "Your DM's screen is away") : "Reconnecting…"); else if (this.line && this.line.up && this.dm) h = say(nm, "Connected. Your DM sees your numbers.", b("info", "Details", "sm")); else if (this.line && this.line.up) h = say(nm, "Your DM's screen is away. Keep playing; it catches up by itself.", b("info", "Details", "sm")); else h = say(nm, "Reconnecting… Keep playing; your DM gets your numbers as soon as you are back.", b("info", "Details", "sm"), 1);
         if (!o && miss.length) h += say("Your sheet has no " + miss.map((x) => x[1]).join(", ").replace(/, ([^,]*)$/, " or $1"), "Your DM can't see what isn't filled in.", b("fill", miss[0][0] === "hp" ? "Set maximum" : "Fill it in", "main"), 1);
       }
     }
-    { const n = this.now(), w = this.waits().length; if (n && this.shut === n.id) h += say(n.k === "conc" ? "A save to keep " + esc(n.n.c.on) : w + (w === 1 ? " thing waits" : " things wait") + " for your answer", n.k === "conc" ? "DC " + n.n.c.dc : esc(this.what((n.i || n.l[0]).b)) + " from " + esc((n.i || n.l[0]).b.by || "your DM"), b("ask", "Answer", "main")); }
+    { const n = this.now(), w = this.waits().length; if (n && this.shut === n.id) h += say(n.k === "init" ? "Your DM asks for your initiative" : n.k === "conc" ? "A save to keep " + esc(n.n.c.on) : w + (w === 1 ? " thing waits" : " things wait") + " for your answer", n.k === "init" ? "" : n.k === "conc" ? "DC " + n.n.c.dc : esc(this.what((n.i || n.l[0]).b)) + " from " + esc((n.i || n.l[0]).b.by || "your DM"), b("ask", "Answer", "main")); }
     if (h !== this.html0 && !this.waitFor("bar", () => this.bar())) { e.innerHTML = this.html0 = h; e.hidden = !h; }
   },
   fill() { const m = this.missing(); if (!m.length) return; if (m[0][0] === "hp") return ACT.hpmax(); if (!S.edit) UI.edit(true); UI.go("build"); scrollTo(0, 0); toast({ ac: "Fill in your armor, or your scores if they are empty.", init: "Fill in your scores, or the initiative bonus.", cls: "Fill in your class and level.", lv: "Fill in your level." }[m[0][0]]); },
@@ -242,6 +244,7 @@ const Party = {
     }); draw(); return d;
   },
   act(k) {
+    if (k === "order") return Turns.open(); if (k === "endturn") return Turns.end();
     if (k === "ask") { this.shut = ""; return this.draw(); } if (k === "menu") return this.menu(); if (k === "info") return this.info(); if (k === "join") { this.over = null; this.bar(); return this.join(); } if (k === "ok") { if (this.link) this.forget(this.id); this.over = null; return this.bar(); } if (k === "fill") return this.fill(); if (k === "run") return (S.ready ? Save.now() : Promise.resolve()).then(() => Live.go("dm"));
     if (k === "here" && this.over && this.over[0] === 4001) return this.takeOver(); if (k === "here" && this.line) { this.over = null; this.line.go(); return this.bar(); } if (k === "update") return Pwa.wait ? Pwa.go() : Pwa.check();
   },
