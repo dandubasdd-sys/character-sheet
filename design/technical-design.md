@@ -248,7 +248,7 @@ If the DM side is opened in a second tab, the new one takes over and the old one
 
 ### Turn order
 
-- Highest initiative first, then the higher Dexterity, then the order you drag them into.
+- Highest initiative first, then the higher Dexterity, then the order you put them in with the arrows. A player's device sends only the initiative bonus, so theirs is worked out from that.
 - Late arrivals slot in by their number and act this round only if their place hasn’t passed.
 - When a turn starts, the player after it gets **You’re next**. Hidden monsters are skipped when working out who that is, so nobody is told a hidden one exists.
 
@@ -335,7 +335,7 @@ Phones drop out all the time: every time one locks, its connection closes. The d
 | Case | During | Afterwards |
 | --- | --- | --- |
 | A phone locks or loses signal | Their sheet works. Your changes wait on your laptop | They get one list of what happened, with **Accept all** |
-| A phone dies | You run a simple version from the last known numbers. Each change you make is also kept for the real sheet | When they return, the same list appears on their sheet |
+| A phone dies | You carry on with their real entry. Each change waits for their sheet, and your screen shows what they would have once it is in | When they return, the same list appears on their sheet |
 | Your laptop sleeps or reloads | Players keep their sheets and see that you’re away. What they do waits on their devices | The fight opens on the same turn, and their answers arrive |
 | The wifi fails for everyone | Each device carries on alone. You mark people’s changes yourself | Everything unsent goes out by itself when the wifi is back |
 | The relay is down or over its limit | Same as the wifi failing | Same, with a message saying it isn’t your wifi |
@@ -385,8 +385,9 @@ Everything stays in the one GitHub repository you already have.
 | `live.js` | The connection: keys, joining, reconnecting | Both sides |
 | `party.js` | The session bar, prompts, and working out the live numbers | Player side |
 | `fight.js` | The rules of a fight, with no screen code | DM side and tests |
-| `dm.html`, `dm.js`, `dm.css` | The DM screens | DM side |
-| `monsters.js`, `monsters-2024.json` | Search, stat blocks, your own monsters | DM side |
+| `turns.js` | Whose turn it is, the turn order, End turn, and the question for initiative | Player side |
+| `dm.html`, `dm.js`, `dm.css` | The DM's page: the campaign, the party, and sending changes | DM side |
+| `battle.js`, `monsters-2024.json` | The fight on screen: setting up, attacks, stat blocks, your own monsters | DM side |
 | `relay/` | The Cloudflare service | Cloudflare only |
 
 Version 1.4 already changed damage, healing and saving in the existing files. Two small changes came with the live part: during a session the sheet holds its redraw while a finger is down, and the page’s security rule has the relay’s address. The PDF’s own code does not change.

@@ -2,7 +2,7 @@
    All of it comes from the DM's page, already without anything secret (see seen in fight.js), and is checked again here. It is only shown: nothing in this file changes the sheet, and nothing of a fight is kept. */
 "use strict";
 const Turns = {
-  f: null, ended: "", at: 0, total: false, bad: "", // bad: what was wrong with the number that was typed
+  f: null, ended: "", at: 0, total: false, bad: "", shut: "", d: null, // bad: what was wrong with the number that was typed. shut: the question that was closed to look at the sheet first. d: the open turn order
   // v: the players' copy of the fight, or false when there is none. Anything else changes nothing
   hear(v) { if (v === false) this.f = null; else { const f = Live.fight(v); if (!f) return; this.f = f; } if (!this.mine()) this.ended = ""; this.list(); },
   me() { const f = this.f, l = Party.link; return (f && l && f.l.find((x) => x.k === "p" && x.s === l.seat)) || null; }, mine() { const m = this.me(); return !!m && this.f.t === m.id; }, next() { const m = this.me(); return !!m && this.f.nx === m.id; },
@@ -22,7 +22,8 @@ const Turns = {
   rows() {
     const f = this.f, m = this.me(); return !f ? "<p>The fight is over.</p>" : "<p>Round " + f.r + (f.t === "dm" ? ". The DM is up" : "") + '.</p><ol class="lto">' + f.l.map((x) => { const h = x.hp, l = [x === m ? "You" : x.k === "a" ? "Ally" : "", f.t === x.id ? "Now" : f.nx === x.id ? "Next" : "", x.w && x.w !== "Down" ? esc(x.w) : "", x.dn || x.w === "Down" ? "Down" : h && h.m > 0 && h.c <= h.m / 2 ? "Bloodied" : "", ...(x.c || []).map(esc)].filter(Boolean); return '<li class="' + (f.t === x.id ? "now" : "") + (x.dn ? " dn" : "") + '"><b>' + esc(x.n) + "</b>" + (h ? "<span>" + (h.m ? h.c + " / " + h.m : h.c || "–") + (h.t ? " +" + h.t : "") + "</span>" : "") + (l.length ? "<small>" + l.join(" · ") + "</small>" : "") + "</li>"; }).join("") + "</ol>";
   },
-  open() { if (!this.f) return; const d = Dlg.open('<h2>Turn order</h2><div class="body" id="lorder">' + this.rows() + '</div><footer><button type="button" class="main" data-x="shut">Close</button></footer>', "narrow", () => Dlg.shut(d)); d.addEventListener("click", (e) => { if (e.target.closest("[data-x=shut]")) Dlg.shut(d); }); },
+  open() { if (!this.f) return; const d = (this.d = Dlg.open('<h2>Turn order</h2><div class="body" id="lorder">' + this.rows() + '</div><footer><button type="button" class="main" data-x="shut">Close</button></footer>', "narrow", () => Dlg.shut(d))); d.addEventListener("click", (e) => { if (e.target.closest("[data-x=shut]")) Dlg.shut(d); }); },
+  close() { if (this.d) Dlg.shut(this.d); this.d = null; }, // something from the DM has to be answered, and this lies on top of it
   list() { const e = $("#lorder"); if (e && !Party.waitFor("order", () => this.list())) { const h = this.rows(); if (this.was !== h) e.innerHTML = this.was = h; } },
 
   // ---------- initiative ----------

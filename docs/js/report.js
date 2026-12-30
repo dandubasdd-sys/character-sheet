@@ -91,8 +91,8 @@ document.addEventListener("click", (e) => { const b = e.target.closest("[data-re
 
 // ---------- what the record holds ----------
 { const f = UI.go; UI.go = function (v) { Log.add("page", v); return f.call(UI, v); }; }
-// taps by the button's name; in the notes only that something was tapped, since titles there are the player's own words
-document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button,summary,[role=tab],label.ck,label.sw"); const dg = b && b.closest("dialog"); if (!b || (dg && $(".rep", dg))) return; const own = b.closest(".v-sessions,.nls,#quick"), t = (b.getAttribute("aria-label") || b.innerText || b.title || "").trim().split("\n")[0].slice(0, 60); Log.add("tap", (own ? "in notes" : plain(t) || "button") + (b.dataset.a && b.dataset.a !== "x" ? " <" + b.dataset.a + ">" : "")); }, true);
+// taps by the button's name; in the notes only that something was tapped, since titles there are the player's own words. The bar of a fight says whose turn it is, and names stay out
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button,summary,[role=tab],label.ck,label.sw"); const dg = b && b.closest("dialog"); if (!b || (dg && $(".rep", dg))) return; const own = b.closest(".v-sessions,.nls,#quick"), t = (b.getAttribute("aria-label") || b.innerText || b.title || "").trim().split("\n")[0].slice(0, 60); Log.add("tap", (own ? "in notes" : b.dataset.pt === "order" ? "Turn order" : plain(t) || "button") + (b.dataset.a && b.dataset.a !== "x" ? " <" + b.dataset.a + ">" : "")); }, true);
 // an error nobody caught: say so, at most once a minute
 Log.fault = (e) => { const m = String((e && e.message) || e); if (!e || /engine was restarted|AbortError|Script error/.test(m + (e.name || "")) || Date.now() - (Rep.last || 0) < 60000) return; Rep.last = Date.now(); toast("Something went wrong in the app.", "Report it", () => Rep.ask("bug", "Something went wrong in the app: " + m)); };
 document.addEventListener("DOMContentLoaded", () => { Log.up = true; });

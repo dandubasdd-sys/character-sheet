@@ -133,9 +133,11 @@ const Party = {
   now() {
     if (!this.tk || !S.ready || S.id !== this.id || !Live.on() || this.over) return null; const D = (S.x.live || []).filter((n) => n.st), see = D.find((n) => n.see); if (see) return { k: "see", id: "see " + see.id, n: see };
     const c = D.find((n) => n.c && n.c.dc && n.c.on === S.x.conc); if (c) return { k: "conc", id: "conc " + c.id, n: c };
-    const q = this.tk.asks[0]; if (q && this.session()) return { k: "init", id: q.id, i: q };
+    const q = this.asked(); if (q && Turns.shut !== q.id) return { k: "init", id: q.id, i: q };
     const w = this.waits(), i = w[0]; if (w.length < 2 && Date.now() - this.pile > 4000) this.pile = 0; return !i ? null : this.pile && w.length > 1 && !this.typing ? { k: "list", id: "list " + w.map((i) => i.id).join(), l: w } : { k: "ask", id: i.id, i };
   },
+  // the DM asks for initiative. Once it is closed, to look at the sheet first, it keeps only its line in the bar, so a hit that comes meanwhile isn't held up
+  asked() { return this.tk && S.ready && S.id === this.id && Live.on() && !this.over && this.session() ? this.tk.asks[0] : null; },
   // pile: when the app was opened, the phone unlocked or the connection came back. Two or more changes that had piled up until then come as one list
   pile: 0, hid: 0, at: null,
   awake() { if (document.hidden) this.hid = Date.now(); else if (this.hid) { if (Date.now() - this.hid > 3000) { this.pile = Date.now(); this.draw(); } this.hid = 0; } },
@@ -181,12 +183,12 @@ const Party = {
   box: (h, x) => '<div class="fr">' + (x ? '<button type="button" class="bare lx" data-la="shut" aria-label="Look at the sheet first">' + ICO('<path d="M6 6l12 12M18 6 6 18"/>') + "</button>" : "") + h + "</div>",
   // pt: when this prompt slid in. A finger that was already on its way down can't have been aiming for it, so that tap doesn't count
   put(e, h, id, o) {
-    if ((h === this.ask0 && (!id || id === this.pid)) || this.waitFor("ask", () => this.prompt())) return; const same = id === this.pid; if (id && id !== this.pid) { this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } const t = $("#lamt", e), v = t && same ? t.value : "", f = t && same && document.activeElement === t;
+    if ((h === this.ask0 && (!id || id === this.pid)) || this.waitFor("ask", () => this.prompt())) return; const same = id === this.pid; if (id && id !== this.pid) { Turns.close(); this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } const t = $("#lamt", e), v = t && same ? t.value : "", f = t && same && document.activeElement === t;
     this.at = o || null; e.innerHTML = this.ask0 = h; e.hidden = !h; e.classList.toggle("up", !!$("#lamt", e)); document.body.classList.toggle("lask", !!h); const u = $("#lamt", e); if (u) { u.value = v; if (f || (!u.dataset.calm && !(t && same))) u.focus(); }
   },
   async answer(k) {
     const o = this.at; if (!this.open(o) || this.going) return; const n = o.n; // what was on the screen when it was tapped, even if something else has arrived since
-    if (k === "shut") { this.shut = o.id; return this.draw(); } if (o.k === "init") return Turns.answer(k, o); if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
+    if (o.k === "init") { if (k !== "shut") return Turns.answer(k, o); Turns.shut = o.id; return this.draw(); } if (k === "shut") { this.shut = o.id; return this.draw(); } if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
     if (k === "fine" || k === "please") { delete n.see; if (k === "please") { this.tk.please(n.id); toast("Asked. Your DM sees it, and decides."); } return extras("Answered your DM"); }
     if (k === "each") { this.pile = 0; return this.draw(); } if (k === "all") { this.going = o.id; this.prompt(); try { await this.acceptAll(o.l); } finally { this.going = ""; this.draw(); } return; }
     if (o.k === "conc") { const c = n.c, fx = fxOn().filter((f) => f.mine); let held = k === "kept"; if (k === "roll") { held = concSave(c.dc); if (held === undefined) return; } if (!held) { c.lost = c.on; c.fx = fx; if (k === "lost") toast("Lost concentration on " + endConc(true) + "."); } delete c.dc; return extras(held ? "Kept concentration" : "Lost concentration"); }
@@ -215,7 +217,7 @@ const Party = {
         if (!o && miss.length) h += say("Your sheet has no " + miss.map((x) => x[1]).join(", ").replace(/, ([^,]*)$/, " or $1"), "Your DM can't see what isn't filled in.", b("fill", miss[0][0] === "hp" ? "Set maximum" : "Fill it in", "main"), 1);
       }
     }
-    { const n = this.now(), w = this.waits().length; if (n && this.shut === n.id) h += say(n.k === "init" ? "Your DM asks for your initiative" : n.k === "conc" ? "A save to keep " + esc(n.n.c.on) : w + (w === 1 ? " thing waits" : " things wait") + " for your answer", n.k === "init" ? "" : n.k === "conc" ? "DC " + n.n.c.dc : esc(this.what((n.i || n.l[0]).b)) + " from " + esc((n.i || n.l[0]).b.by || "your DM"), b("ask", "Answer", "main")); }
+    { const q = this.asked(); if (q && Turns.shut === q.id) h += say("Your DM asks for your initiative", "", b("askini", "Answer", "main")); const n = this.now(), w = this.waits().length; if (n && this.shut === n.id) h += say(n.k === "conc" ? "A save to keep " + esc(n.n.c.on) : w + (w === 1 ? " thing waits" : " things wait") + " for your answer", n.k === "conc" ? "DC " + n.n.c.dc : esc(this.what((n.i || n.l[0]).b)) + " from " + esc((n.i || n.l[0]).b.by || "your DM"), b("ask", "Answer", "main")); }
     if (h !== this.html0 && !this.waitFor("bar", () => this.bar())) { e.innerHTML = this.html0 = h; e.hidden = !h; }
   },
   fill() { const m = this.missing(); if (!m.length) return; if (m[0][0] === "hp") return ACT.hpmax(); if (!S.edit) UI.edit(true); UI.go("build"); scrollTo(0, 0); toast({ ac: "Fill in your armor, or your scores if they are empty.", init: "Fill in your scores, or the initiative bonus.", cls: "Fill in your class and level.", lv: "Fill in your level." }[m[0][0]]); },
@@ -244,7 +246,7 @@ const Party = {
     }); draw(); return d;
   },
   act(k) {
-    if (k === "order") return Turns.open(); if (k === "endturn") return Turns.end();
+    if (k === "askini") { Turns.shut = ""; return this.draw(); } if (k === "order") return Turns.open(); if (k === "endturn") return Turns.end();
     if (k === "ask") { this.shut = ""; return this.draw(); } if (k === "menu") return this.menu(); if (k === "info") return this.info(); if (k === "join") { this.over = null; this.bar(); return this.join(); } if (k === "ok") { if (this.link) this.forget(this.id); this.over = null; return this.bar(); } if (k === "fill") return this.fill(); if (k === "run") return (S.ready ? Save.now() : Promise.resolve()).then(() => Live.go("dm"));
     if (k === "here" && this.over && this.over[0] === 4001) return this.takeOver(); if (k === "here" && this.line) { this.over = null; this.line.go(); return this.bar(); } if (k === "update") return Pwa.wait ? Pwa.go() : Pwa.check();
   },

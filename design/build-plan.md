@@ -243,22 +243,22 @@ At the real test address on 30 December, with the DM and both players in browser
 - **A fight doesn't need a session or the internet.** Without them, players' entries show their last numbers.
 - **Copy the fight as text:** one button, always there. Everyone in order with HP, conditions and the round, ready to paste into notes or type into Improved Initiative. If the app itself is what broke, a backup file that only the app can open is no help.
 
-**Messages (proposal).** Everything in the left column travels through the courier, so it arrives once and in order.
+**Messages.** Everything in the left column travels through the courier, so it arrives once and in order.
 
 | Kind | From | Means |
 | --- | --- | --- |
 | `hit`, `heal`, `temp`, `cond`, `uncond` | DM | A change that waits for the player |
-| `ask` | DM | A roll is wanted: `init` in release 1 |
+| `init` | DM | Initiative is wanted, for the fight it names. An `undo` takes the question back |
 | `push` | DM | Apply that waiting change now, without asking |
 | `undo` | DM | Take that change back, or drop it if it is still waiting |
 | `say` | DM | Words for one player: the answer to a martial check |
 | `took` | Player | What a change did, in amounts |
-| `rolled` | Player | The die and the bonus |
+| `rolled` | Player | Their initiative, as a total: the app has added the bonus |
 | `check` | Player | A martial check on a named monster |
-| `endturn` | Player | |
+| `endturn` | Player | Which fight and which round it was, so a late one ends nobody else's turn |
 | `please` | Player | Asks the DM to undo something |
 
-Two more are not kept, because only the newest matters: `card` (a player's live numbers) and `view` (what players see of the fight). A change is named by its `e` and `n` together, as in `"9f2c11ab-41"`.
+Two more are not kept, because only the newest matters: `card` (a player's live numbers) and `fight` (what players see of the fight, or `false` when there is none). A change is named by its `e` and `n` together, as in `"9f2c11ab-41"`.
 
 **Done when**
 
@@ -268,6 +268,18 @@ Two more are not kept, because only the newest matters: `card` (a player's live 
 - Players' devices don't download the DM files or the monsters.
 
 **The owner can try:** replay a fight he has already run, alone, with simple entries for the players. Time a round. If it is slower than Improved Initiative, find out why before adding anything.
+
+**Decided while building it**
+
+- **Arrows move people in the turn order.** Dragging can come later: on a touch screen it gets in the way of scrolling.
+- **The question for initiative is not a change to a sheet.** It is in no list, not in "While you were away", and nothing about it is saved with the character. It goes away when the DM types the number, takes that person out, or ends the fight.
+- **A roll goes into the fight and into every copy that Undo keeps.** So going back past it doesn't lose it.
+- **End turn that crosses with an undo** shows its button again after 8 seconds. The DM's page sends the fight at most once a second, so a turn taken back within that second never looks different to the player.
+- **Whatever a player sends about the fight is saved in the same step as the courier's note that it arrived.** A page closed in between can't count it twice or lose it.
+- **A stand-in for someone whose device is missing never touches their real sheet.** For a phone that dies in the middle of a fight, keep sending to the real entry: the DM's screen shows what they would have once everything is answered.
+- **Monster initiative** is rolled once per kind by default, and someone added later joins its kind.
+- **Damage that depends on something** ("if the attack roll had Advantage") is a tick beside the attack, and is ticked with advantage.
+- `Live.FIGHTS` in `src/live.js` hides **New fight**, if fights turn out not to be ready for the release.
 
 ## Step 3: checks, undo and the practice fight
 

@@ -111,7 +111,7 @@ const G = {
     if (m.k === "in") this.knocks = []; // it tells about everyone waiting again
     if (m.k === "knock" && m.b) { const b = m.b, k = { at: b.at, key: b.key, name: Live.text(40)(b.name) || "Someone", dev: Live.text(40)(b.dev) || "" }; if (typeof k.at === "string" && k.at.length <= 40 && /^[0-9a-f]{64}$/.test(k.key) && this.knocks.length < 20) this.knocks = this.knocks.filter((x) => x.at !== k.at).concat(k); }
     if (m.k === "gone") this.knocks = this.knocks.filter((x) => x.at !== m.at);
-    if (m.k === "let") { const w = Object.values(this.wait).find((x) => x.at === m.at); this.knocks = this.knocks.filter((x) => x.at !== m.at); if (w) { clearTimeout(w.t); delete this.wait[w.id]; if (m.ok && !w.fresh) this.queue(() => this.post(w.id, (r) => Post.moved(r, w.id)).then(() => B.again(w.id)).then(() => this.draw())); if (!m.ok) { this.undo(w); this.say("They left before you let them in. Ask them to try again."); } } this.settle(); } this.draw();
+    if (m.k === "let") { const w = Object.values(this.wait).find((x) => x.at === m.at); this.knocks = this.knocks.filter((x) => x.at !== m.at); if (w) { clearTimeout(w.t); delete this.wait[w.id]; if (m.ok && !w.fresh) this.queue(() => this.post(w.id, (r) => Post.moved(r, w.id))).then(() => B.again(w.id)).then(() => this.draw()); if (!m.ok) { this.undo(w); this.say("They left before you let them in. Ask them to try again."); } } this.settle(); } this.draw();
   },
   // first their place in the room, then the door. id: someone in the party who has changed device
   async letIn(k, id) {
@@ -177,7 +177,7 @@ const Pairs = ({ l, w }) => html`<dl class=${"dmg" + (w ? " w2" : "")}>${l.map((
 // plain: it is part of the fight, and not a panel that was opened
 const Detail = ({ s, plain }) => {
   const c = s.card, st = state(s), up = G.st === "up"; return html`<section class=${"fr dmd" + (plain ? " plain" : "")} aria-label=${s.name}><h2><span>${s.name}</span>${plain ? "" : html`<button type="button" class="sm" onClick=${() => { G.open = ""; G.draw(); }}>Close</button>`}</h2>
-    <p><small>${st.t}. ${s.dev}</small></p>${!st.on && c ? html`<p class="hint">The last numbers their device sent. They still count: only their own device changes them.</p>` : ""}
+    <p><small>${st.t}. ${s.dev}</small></p>${!st.on && c ? html`<p class="hint">The last numbers their device sent. They still count: only their own device changes them.</p>` : ""}${B.away(s) ? html`<div class="btns"><button type="button" onClick=${() => B.stand(B.away(s))}>Play without their sheet</button></div>` : ""}
     ${c ? html`<${Hp} c=${c} /><${Chips} c=${c} /><${Lack} c=${c} />` : ""}${G.live && !G.over && !s.gone ? html`<${Send} key=${s.id} s=${s} />` : html`<${Sent} s=${s} />`}
     ${c ? html`<${Pairs} w=1 l=${[["Level", c.lv], ["Proficiency", c.pb], ["Initiative", c.init], ["Speed", c.spd], ["Passive Perc.", c.pp], ["Spell DC", (c.dc || []).join(", ")], ["Inspiration", c.insp ? "Yes" : "No"]]} />${c.ds && !(c.hp.m > 0 && c.hp.c <= 0) ? html`<p>Death saves: ${c.ds[0]} passed, ${c.ds[1]} failed</p>` : ""}
       ${c.initm ? html`<p>Initiative: ${c.initm}</p>` : ""}${(c.fx || []).length ? html`<h3>Effects</h3><p>${c.fx.join(", ")}</p>` : ""}${(c.res || []).length ? html`<h3>Defenses</h3>${c.res.map((x) => html`<p key=${x}>${x}</p>`)}` : ""}
