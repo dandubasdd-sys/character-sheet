@@ -2,16 +2,21 @@
    The rule that keeps a sheet right: the hit points and the note that change 41 is done are saved in the same write, and only after that does the answer go out. If the app is closed before that write, the change is still waiting; if it is closed after it, the note is there and only the answer is left to send. */
 "use strict";
 const Post = {
-  KEEP: 40, LIST: 60, // KEEP: notes in a sheet of what it has taken. LIST: changes the DM's side remembers for one player
+  KEEP: 40, LIST: 60, ORDERS: ["push", "undo"], // KEEP: notes in a sheet of what it has taken. LIST: changes the DM's side remembers for one player
   // ---------- the DM's side ----------
-  // One record for each player, r: {c: the courier's record, l: [{id, b: what was sent, t: when, a: the answer}]}. These change the record they are given; whoever calls them saves it before anything is sent
+  // One record for each player, r: {c: the courier's record, l: [{id, b: what was sent, t: when, a: the answer, z: what became of it if it was undone, p, u: the DM has asked to push it through or take it back, ask: the player asks for that, lost: see moved}]}. These change the record they are given; whoever calls them saves it before anything is sent
   fresh: () => ({ c: Courier.fresh(), l: [] }), sound: (r) => !!r && Courier.sound(r.c) && Array.isArray(r.l) && r.l.every((x) => x && typeof x.id === "string" && !!x.b),
   // sends a change to a player. Gives back its name, or "" if it can't be sent
-  give(r, to, b) { b = Live.order(b); const n = b && Courier.put(r.c, to, b); if (!n) return ""; const id = r.c.e + "-" + n; r.l.push({ id, b, t: Date.now() }); while (r.l.length > this.LIST) { const i = r.l.findIndex((x) => x.a); r.l.splice(i < 0 ? 0 : i, 1); } return id; },
+  give(r, to, b) { b = Live.order(b); const n = b && Courier.put(r.c, to, b); if (!n) return ""; const id = r.c.e + "-" + n; r.l.push({ id, b, t: Date.now() }); while (r.l.length > this.LIST) { const i = r.l.findIndex((x) => x.a || x.z); r.l.splice(i < 0 ? 0 : i, 1); } return id; },
+  // puts a waiting change through, or takes one back. "" if there is nothing to do
+  order(r, to, id, t) { const x = r.l.find((y) => y.id === id); if (!x || x.z || x.u || x.lost || (t === "push" && (x.a || x.p)) || !Courier.put(r.c, to, Live.order({ t, re: id }))) return ""; x[t === "push" ? "p" : "u"] = 1; delete x.ask; return id; },
+  // This player has joined again, from a new device or after leaving. What the old device had received but not answered is not on the new one, so the DM is told and can send it again
+  moved(r, to) { const out = Courier.waiting(r.c, to).map((m) => r.c.e + "-" + m.n); for (const x of r.l) { delete x.p; delete x.u; if (!x.a && !x.z && !out.includes(x.id)) x.lost = 1; } },
   // something arrived from a player: "new", "again", "early" or "bad", as Courier.take says
-  heard(r, m) { const k = Courier.take(r.c, m); if (k !== "new") return k; const b = Live.answer(r.c.inbox.pop().b), x = b && r.l.find((y) => y.id === b.re); if (x) { delete b.re; x.a = b; } return k; },
-  // where a change is: "way" (their device doesn't have it yet), "wait" (it does, and they haven't answered) or "done". did: what the player's numbers say is already in the sheet
-  where(r, to, x, did) { return x.a ? "done" : (did || []).includes(x.id) ? "in" : Courier.waiting(r.c, to).some((m) => r.c.e + "-" + m.n === x.id) ? "way" : "wait"; }
+  heard(r, m) { const k = Courier.take(r.c, m); if (k !== "new") return k; const b = Live.answer(r.c.inbox.pop().b), x = b && r.l.find((y) => y.id === b.re); if (x) { delete b.re; delete x.lost; if (b.t === "please") x.ask = 1; else if (this.UNDONE.includes(b.how)) { x.z = b; delete x.ask; delete x.u; } else { x.a = b; delete x.z; } } return k; },
+  UNDONE: ["back", "own", "drop", "gone"],
+  // where a change is: "way" (their device doesn't have it yet), "wait" (it does, and they haven't answered), "done", "undone" or "lost". did: what the player's numbers say is already in the sheet
+  where(r, to, x, did) { return x.z ? "undone" : x.a ? "done" : x.lost ? "lost" : (did || []).includes(x.id) ? "in" : Courier.waiting(r.c, to).some((m) => r.c.e + "-" + m.n === x.id) ? "way" : "wait"; }
 };
 
 // ---------- the player's side ----------
@@ -20,12 +25,14 @@ const Post = {
 //   h.edit(f)                changes that and saves it, or gives back null if another window has taken over
 //   h.done()                 the notes in the sheet of what it has taken, newest last; null if this character isn't open
 //   h.apply(b, how, note)    changes the sheet, and calls note(what it did) in the same moment
+//   h.back(n, note)          the same for undoing: gives back what note n says it took
 //   h.save()                 saves the sheet; true if that worked
 //   h.send(m), h.shown()     to the DM; and: something is different, draw it again
 class Taker {
   constructor(h) { this.h = h; this.line = Promise.resolve(); this.last = 0; this.n = 0; }
   queue(f) { const p = this.line.then(f); this.line = p.catch((e) => { this.h.oops(e); }); return p.catch(() => false); }
-  get inbox() { const l = this.h.link(); return l && l.q ? l.q.inbox : []; } // waiting for an answer, oldest first
+  get inbox() { const l = this.h.link(); return l && l.q ? l.q.inbox : []; } // what has arrived and isn't dealt with, oldest first
+  get waits() { const D = this.h.done(); return D ? this.inbox.filter((i) => !Post.ORDERS.includes(i.b.t) && !D.some((n) => n.id === i.id)) : []; } // waiting for the player. One that is in the sheet already only waits for its save
   // a message from the DM: "do" is a change, "ok" confirms what was sent from here
   arrive(m) {
     return this.queue(async () => {
@@ -41,12 +48,23 @@ class Taker {
   nudge(ms = 4000) { const l = this.h.link(); if (l && l.q && Courier.waiting(l.q, "dm").length && Date.now() - this.last > ms) this.flush(); }
   // notes the sheet holds that the DM has not been told about: the app was closed in between, or a save had failed
   owes() { const l = this.h.link(), D = this.h.done(); return !l || !l.q || !D ? [] : D.filter((n) => l.told[n.id] !== n.st || l.q.inbox.some((i) => i.id === n.id)); }
-  async settle() { const l = this.owes(); if (!l.length) return true; if (!(await this.h.save())) return false; for (const n of l) if (!(await this.tell(n))) return false; return true; }
+  async settle() { const l = this.owes(); if (l.length) { if (!(await this.h.save())) return false; for (const n of l) if (!(await this.tell(n))) return false; } for (let i; (i = this.inbox.find((x) => Post.ORDERS.includes(x.b.t))); ) if (!(await this.obey(i))) return false; return true; }
+  // the DM puts a change through, or takes it back. Whether the player answered first is settled by the order in the queue: a push for something already answered does nothing
+  async obey(i) {
+    const D = this.h.done(), w = this.waits.find((x) => x.id === i.b.re), n = D && D.find((x) => x.id === i.b.re); if (!D) return false;
+    if (i.b.t === "push") return (!w || (await this.apply(w, { k: "push" }))) && this.clear([i.id]); if (w) return this.clear([i.id, w.id], { t: "took", re: w.id, how: "drop" }); if (n && n.st && !(await this.undo(n, "back"))) return false; return this.clear([i.id], n ? null : { t: "took", re: i.b.re, how: "gone" });
+  }
+  // off the waiting list, with an answer if there is one to give
+  async clear(ids, b) { let full = false; const l = await this.h.edit((l) => { if (b && !Courier.put(l.q, "dm", b)) { full = true; return false; } l.q.inbox = l.q.inbox.filter((x) => !ids.includes(x.id)); }); if (!l || full) return false; this.post(); return true; }
+  async undo(n, how) { await this.h.back(n, (a) => { n.st = 0; n.a = { how, ...a }; }); return !n.st && (await this.h.save()) && this.tell(n); }
+  // the player takes back their own answer, or asks the DM to undo something
+  own(id) { return this.queue(async () => { if (!(await this.h.edit(() => false)) || !(await this.settle())) return false; const n = this.h.done().find((x) => x.id === id), y = !!n && !!n.st && (await this.undo(n, "own")); this.h.shown(); return y; }); }
+  please(id) { return this.queue(() => this.clear([], { t: "please", re: id })); }
   back() { return this.queue(async () => { await this.settle(); this.flush(); this.h.shown(); }); } // when the character is opened, and after every new connection
   // the player's answer to a change. True once it is in the sheet and saved
-  take(id, how) { return this.queue(async () => { if (!(await this.h.edit(() => false))) return false; const i = this.inbox.find((x) => x.id === id), y = !!i && (await this.apply(i, how)); this.h.shown(); return y; }); }
+  take(id, how) { return this.queue(async () => { if (!(await this.h.edit(() => false))) return false; const i = this.waits.find((x) => x.id === id), y = !!i && (await this.apply(i, how)); this.h.shown(); return y; }); }
   async apply(i, how) {
-    let n = (this.h.done() || []).find((x) => x.id === i.id); if (!n) await this.h.apply(i.b, how, (r) => { const D = this.h.done(); n = { id: i.id, st: 1, ...r }; D.push(n); if (D.length > Post.KEEP) D.splice(0, D.length - Post.KEEP); });
+    let n = (this.h.done() || []).find((x) => x.id === i.id); if (!n) await this.h.apply(i.b, how, (r) => { const D = this.h.done(); n = { id: i.id, st: 1, ...r }; D.push(n); if (D.length > Post.KEEP) D.splice(0, D.length - Post.KEEP); return n; });
     return !!n && (await this.h.save()) && this.tell(n);
   }
   // puts the answer on its way and takes the change off the waiting list, in one write

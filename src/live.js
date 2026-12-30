@@ -40,9 +40,9 @@ const Live = {
   Live.TYPES = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"];
   const hurts = must(["n", "type"], { n: A, type: one("", ...Live.TYPES) }), parts = (v) => { const l = Array.isArray(v) && v.length && v.length <= 4 ? v.map(hurts) : [null]; return l.includes(null) ? undefined : l; };
   // what a DM may send to a player. by: who or what it comes from, as the DM typed it
-  Live.DO = { hit: must(["parts"], { by: T(60), parts }) };
-  // what a player's device answers. how: what they chose. hp, temp: what it did, in amounts. took: after resistances, of: before
-  Live.TOLD = { took: must(["re", "how"], { re: ID, how: one("take", "cant"), hp: N(-9999, 9999), temp: N(-9999, 9999), took: N(0, 99999), of: N(0, 99999), why: L(T(80), 6), fail: N(0, 3), dies: Y, dead: Y, none: Y, ended: T(60) }) };
+  Live.DO = { hit: must(["parts"], { by: T(60), parts }), push: must(["re"], { re: ID }), undo: must(["re"], { re: ID }) }; // push: put it through without waiting. undo: take it back, or drop it if it is still waiting
+  // what a player's device answers. how: what they chose, or push if the DM put it through. Then what became of it: back (the DM took it back), own (they undid it), drop (taken back before it was answered), gone (it isn't in the sheet), cant (this app doesn't know that kind). hp, temp: what it did, in amounts. took: after resistances, of: before
+  Live.TOLD = { took: must(["re", "how"], { re: ID, how: one("take", "half", "change", "push", "back", "own", "drop", "gone", "cant"), hp: N(-9999, 9999), temp: N(-9999, 9999), took: N(0, 99999), of: N(0, 99999), why: L(T(80), 6), fail: N(0, 3), dies: Y, dead: Y, none: Y, ended: T(60) }), please: must(["re"], { re: ID }) }; // please: they ask the DM to undo it
   Live.order = read(Live.DO); Live.answer = read(Live.TOLD);
   Live.card = (v) => { const c = Live.CARD(v); return c && c.hp ? c : null; }; Live.view = (v) => { const w = Live.VIEW(v); return w && w.on !== undefined ? w : null; }; }
 

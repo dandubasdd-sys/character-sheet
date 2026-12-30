@@ -20,7 +20,7 @@ const Party = {
   },
   taker(id) {
     const here = () => S.ready && S.id === id && this.id === id;
-    return new Taker({ link: () => (this.id === id ? this.link : null), edit: (f) => this.edit(id, f), done: () => (here() ? S.x.live || [] : null), save: async () => here() && (await Save.now()) === true, send: (m) => this.id === id && !!this.line && this.line.send(m), shown: () => { if (this.id !== id) return; this.soon(); this.draw(); }, oops: (e) => { console.error(e); Log.add("live", "a change stopped: " + String((e && e.message) || e).slice(0, 80)); }, apply: (b, how, note) => (here() ? this.apply(b, how, (r) => { if (!S.x.live) S.x.live = []; note(r); }) : null) });
+    return new Taker({ link: () => (this.id === id ? this.link : null), edit: (f) => this.edit(id, f), done: () => (here() ? S.x.live || [] : null), save: async () => here() && (await Save.now()) === true, send: (m) => this.id === id && !!this.line && this.line.send(m), shown: () => { if (this.id !== id) return; this.soon(); this.draw(); }, oops: (e) => { console.error(e); Log.add("live", "a change stopped: " + String((e && e.message) || e).slice(0, 80)); }, back: (n, note) => (here() ? this.giveBack(n, note) : null), apply: (b, how, note) => (here() ? this.apply(b, how, (r) => { if (!S.x.live) S.x.live = []; return note(r); }) : null) });
   },
   connect() {
     if (this.line) this.line.end(); const l = this.link; this.over = null; this.dm = false;
@@ -67,33 +67,68 @@ const Party = {
   still() { if (this.line && this.dm && !document.hidden && Date.now() - this.last > 25000 && this.line.send({ k: "now", b: { here: 1 } })) this.last = Date.now(); },
 
   // ---------- changes from the DM ----------
-  // does what the DM sent to the sheet, with the same code as the player's own buttons, and says in the same moment what it did
+  // Does what the DM sent to the sheet, with the same code as the player's own buttons, and says in the same moment what it did. how: {k: take, half, change or push, n: the amount they typed, yes: which resistances with a condition apply}
+  // A note keeps what undoing it needs: r, what the hit points did, and c, what became of concentration. c.dc: a save is still to be made. see: put through by the DM, and the player hasn't seen it yet
   async apply(b, how, note) {
-    const w = weigh(b.parts.map((p) => ({ ...p }))), a = { how: "take", took: w.took, of: w.raw, why: w.why, hp: 0, temp: 0 }; if (!w.took) return note({ a });
+    const w = this.sum(b, how), a = { how: how.k, took: w.took, of: w.raw, why: w.why, hp: 0, temp: 0 }, mark = how.k === "push" ? { see: { t: this.hurts(b.parts), by: b.by } } : {}; if (!w.took) return this.said("Took no damage.", how, note({ ...mark, a }));
     const r = await hpRun("Took " + w.took + " damage", { hit: w.took }); if (!r) return; const c = hitConc(r, w.took);
-    note({ r: hpBack(r), ...(c.lost ? { c } : {}), a: { ...a, hp: r.hp, temp: r.t1 - r.t0, fail: r.on.filter((n) => /Fail/.test(n)).length, ...(r.dies ? { dies: true } : {}), ...(r.dead ? { dead: true } : {}), ...(r.none ? { none: true } : {}), ...(c.lost ? { ended: c.lost } : {}) } });
-    toast("Took " + w.took + " damage" + hitText(r) + (c.lost ? " Concentration on " + c.lost + " ends." : "")); if (c.lost) UI.draw();
+    if (mark.see) mark.see.m = "Took " + w.took + hitText(r) + (c.lost ? " Concentration on " + c.lost + " ends." : "");
+    const n = note({ ...mark, r: { ...hpBack(r), none: r.none }, ...(c.lost || c.dc ? { c } : {}), a: { ...a, hp: r.hp, temp: r.t1 - r.t0, fail: r.on.filter((n) => /Fail/.test(n)).length, ...(r.dies ? { dies: true } : {}), ...(r.dead ? { dead: true } : {}), ...(r.none ? { none: true } : {}), ...(c.lost ? { ended: c.lost } : {}) } });
+    if (c.lost) UI.draw(); this.said("Took " + w.took + " damage" + hitText(r) + (c.lost ? " Concentration on " + c.lost + " ends." : ""), how, n);
   },
-  // what waits for an answer, oldest first. A change that is in the sheet already only waits for its save
-  waits() { const D = S.x && S.x.live; return this.tk && S.ready && S.id === this.id && Live.on() && !this.over ? this.tk.inbox.filter((i) => !(D && D.some((n) => n.id === i.id))) : []; },
+  // the player's own answer can be taken back for as long as the message is there
+  said(m, how, n) { const tk = this.tk; if (how.k !== "push") toast(m, "Undo", () => tk.own(n.id)); },
+  async giveBack(n, note) { const r = n.r && !n.r.none ? await hpRun("Undid damage", { back: n.r }) : { hp: 0, t0: 0, t1: 0 }; if (!r) return; if (n.c) { concBack(n.c); delete n.c.dc; } delete n.see; note({ hp: r.hp, temp: r.t1 - r.t0 }); UI.draw(); toast(r.hp || r.t1 !== r.t0 ? "Undone. You are at " + r.h1 + " hit points." : "Undone."); },
+  // what a hit comes to on this sheet. Half is taken from the whole amount first, rounded down, and only then come resistances
+  sum(b, how) {
+    if (how.k === "change") return { took: how.n, raw: b.parts.reduce((a, p) => a + p.n, 0), why: [], ask: [] }; let a = 0, h = 0; const yes = how.yes || {};
+    const w = weigh(b.parts.map((p, i) => { a += p.n; const n = how.k === "half" ? Math.floor(a / 2) - h : p.n; if (how.k === "half") h += n; return { n, type: p.type, i, ...(yes[i] === undefined ? {} : { yes: yes[i] }) }; })); w.raw = a; return w;
+  },
   hurts: (parts) => parts.map((p) => p.n + (p.type ? " " + p.type : "")).join(" and ") + " damage",
-  // One prompt at a time, under any dialog that is open. It is drawn at once, and again as soon as the engine has said where it leaves the hit points
+  waits() { return this.tk && S.ready && S.id === this.id && Live.on() && !this.over ? this.tk.waits : []; },
+
+  // ---------- prompts ----------
+  // One at a time. First what is left of a change that is in the sheet: a hit the DM put through, or a save to keep concentration. Then the oldest change that waits for an answer
+  now() {
+    if (!this.tk || !S.ready || S.id !== this.id || !Live.on() || this.over) return null; const D = (S.x.live || []).filter((n) => n.st), see = D.find((n) => n.see); if (see) return { k: "see", id: "see " + see.id, n: see };
+    const c = D.find((n) => n.c && n.c.dc && n.c.on === S.x.conc); if (c) return { k: "conc", id: "conc " + c.id, n: c }; const i = this.waits()[0]; return i ? { k: "ask", id: i.id, i } : null;
+  },
+  // drawn at once, and again as soon as the engine has said where it leaves the hit points. It lies under any dialog that is open
   async prompt() {
-    const e = $("#lask"); if (!e) return; const n = ++this.pn, i = this.waits()[0]; if (!i) { this.pid = ""; return this.put(e, ""); }
-    const w = weigh(i.b.parts.map((p) => ({ ...p }))), key = JSON.stringify([i.id, w.took, val("HP Current"), val("HP Temp"), hpMax()]), draw = () => this.put(e, this.ask(i, w, this.seen === key ? this.see : null), i.id); draw(); if (this.seen === key) return;
-    let r = null; try { r = await hpSee([{ hit: w.took }]); } catch (x) { return; } if (n !== this.pn) return; this.seen = key; this.see = r; draw();
+    const e = $("#lask"); if (!e) return; const n = ++this.pn, o = this.now(); if (!o || this.shut === o.id) { if (!o) this.shut = ""; this.pid = ""; return this.put(e, ""); }
+    if (o.k !== "ask") return this.put(e, o.k === "see" ? this.seen(o.n) : this.concAsk(o.n), o.id); const y = 200 - (Date.now() - o.i.t); if (y > 0 && this.pid !== o.id) { clearTimeout(this.pw); this.pw = setTimeout(() => this.prompt(), y); return this.put(e, ""); } // a change that is taken back at once doesn't flash up
+    if (this.pid !== o.id) { this.yes = {}; this.typing = false; } const b = o.i.b, w = this.sum(b, { k: "take", yes: this.yes }), h = this.sum(b, { k: "half", yes: this.yes }), key = JSON.stringify([o.id, w.took, h.took, val("HP Current"), val("HP Temp"), hpMax()]), draw = () => this.put(e, this.hitAsk(o.i, w, h, this.key === key ? this.to : null), o.id); draw(); if (this.key === key) return;
+    let r = null; try { r = await hpSee([{ hit: w.took }]); } catch (x) { return; } if (n !== this.pn) return; this.key = key; this.to = r[0]; draw();
   },
-  ask(i, w, s) {
-    const b = i.b, to = s && !s[0].none ? ", down to " + s[0].h1 : "", busy = this.going === i.id; return '<div class="fr"><h2>' + this.hurts(b.parts) + "</h2><p>From " + esc(b.by || "your DM") + "</p>" + (w.took !== w.raw ? '<p class="hint">Your sheet makes it ' + w.took + " (" + esc(w.why.join(", ")) + ").</p>" : "") + '<div class="btns"><button type="button" class="main" data-la="take"' + (busy ? " disabled" : "") + ">Take " + w.took + to + "</button></div></div>";
+  hitAsk(i, w, h, s) {
+    const b = i.b, B = (k, t, c) => '<button type="button" class="' + (c || "") + '" data-la="' + k + '"' + (this.going ? " disabled" : "") + ">" + t + "</button>", c = S.x.conc, end = s && !s.none && s.h1 === 0; let x = "<h2>" + this.hurts(b.parts) + "</h2><p>From " + esc(b.by || "your DM") + "</p>";
+    if (this.typing) return this.box(x + '<label class="fl"><span>What you take after everything, 0 for nothing</span><input id="lamt" inputmode="numeric" maxlength="4" autocomplete="off"></label><div class="btns">' + B("typed", "Take that", "main") + B("untype", "Back") + "</div>");
+    if (w.took !== w.raw) x += '<p class="hint">Your sheet makes it ' + w.took + (w.why.length ? " (" + esc(w.why.join(", ")) + ")" : "") + ".</p>";
+    this.sum(b, { k: "take" }).ask.forEach(([p, t]) => { const n = p.i; x += '<label class="ck"><input type="checkbox" data-ly="' + n + '"' + (this.yes[n] ? " checked" : "") + "> <span>Half of the " + esc(p.type) + ": your sheet lists " + esc(t) + "</span></label>"; });
+    if (c && w.took) x += '<p class="hint">' + (end ? "That ends your concentration on " + esc(c) + "." : s && rule("conc") ? "After it comes a save to keep " + esc(c) + "." : "") + "</p>"; if (s && s.dies) x += '<p class="warn">Taking all of it kills you outright.</p>';
+    return this.box(x + '<div class="btns">' + B("take", "Take " + w.took + (s && !s.none && w.took ? (!s.h0 && s.fail ? ", a failed death save" : s.h1 < s.h0 ? ", down to " + s.h1 : ", still " + s.h1) : ""), "main") + (w.took ? B("half", "Half, take " + h.took) : "") + B("change", "Change") + "</div>" + '<p class="hint">Used a reaction, like Shield? Tell your DM first, then answer.</p>', 1);
   },
+  seen(n) { return this.box("<h2>Your DM put this through</h2><p>" + esc(n.see.t) + (n.see.by ? " from " + esc(n.see.by) : "") + ". " + esc(n.see.m || "You took none of it.") + '</p><div class="btns"><button type="button" class="main" data-la="fine">OK</button><button type="button" data-la="please">Ask to undo</button></div>'); },
+  concAsk(n) { return this.box("<h2>Keep " + esc(n.c.on) + "?</h2><p>You took " + n.a.took + ". Con save" + esc(concTxt()) + ', <b>DC ' + n.c.dc + '</b>.</p><div class="btns"><button type="button" class="main" data-la="roll">Roll it here</button><button type="button" data-la="kept">Kept it</button><button type="button" data-la="lost">Lost it</button></div>', 1); },
+  box: (h, x) => '<div class="fr">' + (x ? '<button type="button" class="bare lx" data-la="shut" aria-label="Look at the sheet first">' + ICO('<path d="M6 6l12 12M18 6 6 18"/>') + "</button>" : "") + h + "</div>",
   // pt: when this prompt slid in. A finger that was already on its way down can't have been aiming for it, so that tap doesn't count
-  put(e, h, id) { if (this.waitFor("ask", () => this.prompt()) || h === this.ask0) return; if (id && id !== this.pid) { this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } e.innerHTML = this.ask0 = h; e.hidden = !h; document.body.classList.toggle("lask", !!h); },
-  async answer(k, how) { const i = this.waits()[0]; if (!i || i.id !== this.pid || this.going) return; this.going = i.id; this.prompt(); try { await this.tk.take(i.id, { how: k, ...how }); } finally { this.going = ""; this.draw(); } },
+  put(e, h, id) {
+    if ((h === this.ask0 && (!id || id === this.pid)) || this.waitFor("ask", () => this.prompt())) return; if (id && id !== this.pid) { this.pid = id; this.pt = Date.now(); e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); } const t = $("#lamt", e), v = t ? t.value : "", f = t && document.activeElement === t;
+    e.innerHTML = this.ask0 = h; e.hidden = !h; e.classList.toggle("up", !!$("#lamt", e)); document.body.classList.toggle("lask", !!h); const u = $("#lamt", e); if (u) { u.value = v; if (f || !t) u.focus(); }
+  },
+  async answer(k) {
+    const o = this.now(); if (!o || o.id !== this.pid || this.going) return; const n = o.n;
+    if (k === "shut") { this.shut = o.id; return this.draw(); } if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
+    if (k === "fine" || k === "please") { delete n.see; if (k === "please") { this.tk.please(n.id); toast("Asked. Your DM sees it, and decides."); } return extras("Answered your DM"); }
+    if (o.k === "conc") { const c = n.c, fx = fxOn().filter((f) => f.mine); let held = k === "kept"; if (k === "roll") { held = concSave(c.dc); if (held === undefined) return; } if (!held) { c.lost = c.on; c.fx = fx; if (k === "lost") toast("Lost concentration on " + endConc(true) + "."); } delete c.dc; return extras(held ? "Kept concentration" : "Lost concentration"); }
+    const how = { k, yes: { ...this.yes } }; if (k === "typed") { const v = $("#lamt").value.trim(); if (!/^\d{1,4}$/.test(v)) return $("#lamt").focus(); how.k = "change"; how.n = Number(v); }
+    this.going = o.id; this.prompt(); try { await this.tk.take(o.id, how); } finally { this.going = ""; this.draw(); }
+  },
   draw() { this.bar(); this.prompt(); },
 
   // ---------- fingers ----------
   // During a session numbers can change at any moment, and swapping a button between press and release loses the tap. So nothing is drawn again while a finger is down. True: it has to wait
-  down: 0, downAt: 0, later: new Map(), pn: 0, ask0: "", pid: "", pt: 0, going: "", seen: "", see: null,
+  down: 0, downAt: 0, later: new Map(), pn: 0, pw: 0, ask0: "", pid: "", pt: 0, shut: "", yes: {}, typing: false, going: "", key: "", to: null,
   waitFor(k, f) { if (!this.down || Date.now() - this.down > 5000 || !this.session()) return false; this.later.set(k, f); return true; },
   press(e) { this.down = this.downAt = Date.now(); },
   let() { this.down = 0; setTimeout(() => { if (this.down) return; const l = [...this.later.values()]; this.later.clear(); l.forEach((f) => f()); }, 60); }, // the click itself comes just after
@@ -111,6 +146,7 @@ const Party = {
         if (!o && miss.length) h += say("Your sheet has no " + miss.map((x) => x[1]).join(", ").replace(/, ([^,]*)$/, " or $1"), "Your DM can't see what isn't filled in.", b("fill", miss[0][0] === "hp" ? "Set maximum" : "Fill it in", "main"), 1);
       }
     }
+    { const n = this.now(), w = this.waits().length; if (n && this.shut === n.id) h += say(n.k === "conc" ? "A save to keep " + esc(n.n.c.on) : w + (w === 1 ? " thing waits" : " things wait") + " for your answer", n.k === "conc" ? "DC " + n.n.c.dc : esc(this.hurts(n.i.b.parts)) + " from " + esc(n.i.b.by || "your DM"), b("ask", "Answer", "main")); }
     if (h !== this.html0 && !this.waitFor("bar", () => this.bar())) { e.innerHTML = this.html0 = h; e.hidden = !h; }
   },
   fill() { const m = this.missing(); if (!m.length) return; if (m[0][0] === "hp") return ACT.hpmax(); if (!S.edit) UI.edit(true); UI.go("build"); scrollTo(0, 0); toast({ ac: "Fill in your armor, or your scores if they are empty.", init: "Fill in your scores, or the initiative bonus.", cls: "Fill in your class and level.", lv: "Fill in your level." }[m[0][0]]); },
@@ -139,7 +175,7 @@ const Party = {
     }); draw(); return d;
   },
   act(k) {
-    if (k === "menu") return this.menu(); if (k === "info") return this.info(); if (k === "join") { this.over = null; this.bar(); return this.join(); } if (k === "ok") { if (this.link) this.forget(this.id); this.over = null; return this.bar(); } if (k === "fill") return this.fill(); if (k === "run") return (S.ready ? Save.now() : Promise.resolve()).then(() => Live.go("dm"));
+    if (k === "ask") { this.shut = ""; return this.draw(); } if (k === "menu") return this.menu(); if (k === "info") return this.info(); if (k === "join") { this.over = null; this.bar(); return this.join(); } if (k === "ok") { if (this.link) this.forget(this.id); this.over = null; return this.bar(); } if (k === "fill") return this.fill(); if (k === "run") return (S.ready ? Save.now() : Promise.resolve()).then(() => Live.go("dm"));
     if (k === "here" && this.line) { this.over = null; this.line.go(); return this.bar(); } if (k === "update") return Pwa.wait ? Pwa.go() : Pwa.check();
   },
   // the way in: in the menus, in Settings and on the start page. None of it is there while the live part is hidden
@@ -151,13 +187,14 @@ const Party = {
 };
 { const f = UI.opened; UI.opened = function () { f.call(UI); Party.start(); }; }
 { const f = UI.changed; UI.changed = function (...a) { f.apply(UI, a); Party.soon(); Party.draw(); }; }
-{ const f = UI.draw; UI.draw = function () { if (Party.waitFor("ui", () => UI.draw())) return; f.call(UI); Party.soon(); }; } // conditions and effects are drawn without a change on the sheet
+{ const f = UI.draw; UI.draw = function () { if (Party.waitFor("ui", () => UI.draw())) return; f.call(UI); Party.soon(); Party.draw(); }; } // conditions and effects are drawn without a change on the sheet
 { const f = Facts.now; Facts.now = async function () { const r = await f.call(Facts); if (r) Party.soon(); return r; }; }
 { const f = Store.del; Store.del = function (st, k) { if (st === "chars" && (Live.on() || Live.get("linked", false))) { Party.forget(k); if (Party.id === k) { if (Party.line) Party.line.send({ k: "leave" }); Party.stop(); } } return f.call(Store, st, k); }; }
 { const f = moreSheet; moreSheet = () => (Live.on() ? f().replace("<h3>This app</h3>", () => "<h3>Live games</h3>" + Party.ways("pgo") + "<h3>This app</h3>") : f()); }
 { const f = Views.settings; Views.settings = () => (Live.on() ? '<section class="card pgm"><h3>Live games</h3><p>Share this character\'s numbers with your DM during a session, or run a game yourself.</p>' + Party.ways() + "</section>" : "") + f(); }
 Pwa.hold = () => Party.busy();
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (b) Promise.resolve(Party.act(b.dataset.pt)).catch(oops); const a = e.target.closest("[data-la]"); if (a && !(e.detail && Party.downAt < Party.pt + 250)) Promise.resolve(Party.answer(a.dataset.la)).catch(oops); });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (b) Promise.resolve(Party.act(b.dataset.pt)).catch(oops); const y = e.target.closest("[data-ly]"); if (y) { Party.yes[y.dataset.ly] = y.checked; Party.prompt(); } const a = e.target.closest("[data-la]"); if (a && !(e.detail && Party.downAt < Party.pt + 200)) Promise.resolve(Party.answer(a.dataset.la)).catch(oops); });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "lamt") { e.preventDefault(); Promise.resolve(Party.answer("typed")).catch(oops); } });
 addEventListener("pointerdown", (e) => Party.press(e), true); for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => Party.let(), true);
 document.addEventListener("visibilitychange", () => { Party.still(); Party.back(); }); addEventListener("focus", () => Party.back()); setInterval(() => { Party.still(); Party.tick(); }, 5000);
 document.addEventListener("DOMContentLoaded", () => {

@@ -162,7 +162,8 @@ function hitText(r, crit) {
 }
 // what the save to keep concentration adds, when that differs from an ordinary Constitution save
 function concTxt() { const m = mods("save", "Con", { conc: 1 }), o = mods("save", "Con"); if (m.fail || (m.add.length === o.add.length && m.net === o.net)) return ""; return " " + dstr(fv([num("Con ST Mod")].concat(m.add.map((x) => x[1])).map((v) => (/^-/.test(String(v)) ? v : "+" + v)).join(""))) + (m.net > 0 ? " with advantage" : m.net < 0 ? " with disadvantage" : ""); }
-function concSave(dc) { const r = rollD20("save", "Con", txt("Con ST Mod"), "Concentration save", { conc: 1 }); if (!r) return; if (!dc) return toast("Rolled " + r.v + " to keep " + S.x.conc + ". You need 10, or half the damage if that is higher.", "Lost it", () => toast("Lost concentration on " + endConc() + ".")); if (r.v >= dc) toast("Kept concentration on " + S.x.conc + " (" + r.v + " against DC " + dc + ")."); else { const c = endConc(); toast("Lost concentration on " + c + " (" + r.v + " against DC " + dc + ")."); } }
+// true if it held, false if not, and nothing if it wasn't rolled or there is no DC to hold it against
+function concSave(dc) { const r = rollD20("save", "Con", txt("Con ST Mod"), "Concentration save", { conc: 1 }); if (!r) return; if (!dc) return toast("Rolled " + r.v + " to keep " + S.x.conc + ". You need 10, or half the damage if that is higher.", "Lost it", () => toast("Lost concentration on " + endConc() + ".")); if (r.v >= dc) { toast("Kept concentration on " + S.x.conc + " (" + r.v + " against DC " + dc + ")."); return true; } const c = endConc(); toast("Lost concentration on " + c + " (" + r.v + " against DC " + dc + ")."); return false; }
 async function heal(n) { const id = S.id, r = await hpRun("Healed " + n, { heal: n }); if (r) toast("Healed " + r.hp + ".", "Undo", () => { if (S.id === id) hpRun("Undid healing", { back: hpBack(r) }); }); }
 
 // ---------- dice ----------

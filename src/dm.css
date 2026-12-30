@@ -12,6 +12,6 @@ button.dmt{display:grid;gap:4px;align-content:start;text-align:left;width:100%;m
 .dmd .chs{margin:10px 0 6px}.tcopy{position:static;color:var(--bg);font-weight:700;font-size:14px;line-height:1;padding:5px 8px;border-radius:2px}
 @media(pointer:coarse){button,button.sm,input,select,summary{min-height:44px}summary{padding-block:10px}}
 .dmq{border-top:1px solid var(--line);margin-top:10px;padding-top:4px}.dmqr{display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px}.dmq label span{display:block;font-size:15px;color:var(--dim)}.dmq input,.dmq select{width:100%}.dmq .btns{margin-top:10px}.dmq .btns button{flex:1 1 90px;min-height:44px}.dmu{color:var(--acc);font-weight:700}
-.dmz{list-style:none;margin:12px 0;padding:0}.dmz li{border-top:1px solid var(--line);padding:6px 0;display:grid;gap:2px}.dmz li.due>span:last-child{color:var(--acc);font-weight:700}
+.dmz{list-style:none;margin:12px 0;padding:0}.dmz li{border-top:1px solid var(--line);padding:6px 0;display:grid;gap:2px}.dmz li.due>span:not(.btns):not(:first-child){color:var(--acc);font-weight:700}.dmz .btns{margin:4px 0 2px}.dmqr{margin-bottom:8px}
 /* on a small screen a player's details cover the tiles */
 @media(max-width:999px){.dmd{position:fixed;inset:0;z-index:12;margin:0;overflow:auto;overscroll-behavior:contain}body:has(.dmd){overflow:hidden}}
