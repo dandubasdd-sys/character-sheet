@@ -9,7 +9,7 @@ DM mode turns Character Sheet into the Character Union Manager, a shared table f
 - **For:** you running a campaign (7 players, in person, 2024 rules), and a second DM running their own.
 - **The problem:** HP, AC, conditions, stat blocks and turn order live in different places. You ask for numbers, look things up and copy them across. Improved Initiative tracks a fight but knows nothing about your players’ real sheets.
 - **The answer:** one combat screen that already knows every character, and sends results back to their sheets.
-- **First release:** live party view, initiative and turns, monsters with stat blocks and HP, and damage and conditions sent to players. The next session is around 8 January 2027. It gets whatever is solid by then, and Improved Initiative does the rest.
+- **First release:** live party view, initiative and turns, monsters with stat blocks and HP, and damage and conditions sent to players. The next session is on 3 January 2027. It gets whatever is solid by then, and Improved Initiative does the rest.
 - **Limits you set:** free to run, no accounts, and characters stay on each player’s own device.
 
 This brief covers what it does and how it feels to use. How it is built is in the [technical design](technical-design.md), and what comes in which order is in the [build plan](build-plan.md).
@@ -327,7 +327,7 @@ The first release holds only your four must-haves, plus what they need to be saf
 
 *Diagram: Three releases, each used at the table before the next one starts (Releases and the test each must pass)*
 
-1\. First night · for the session around 8 January · Join with a typed code · Live view of the party · Initiative, turns, end turn · Free 2024 monsters, or your · own typed in quickly · Send damage, conditions · Simple entries, no sheet · Martial check and one rat · Undo and reconnect\
+1\. First night · for the session on 3 January · Join with a typed code · Live view of the party · Initiative, turns, end turn · Free 2024 monsters, or your · own typed in quickly · Send damage, conditions · Simple entries, no sheet · Martial check and one rat · Undo and reconnect\
 2\. The full fight · once release 1 has been played · Saves against many targets · Timers and all reminders · What you have left this turn · Waves, allies, difficulty · Improved Initiative import · Monster form, more books · Companions · Roll log, whole sheet view\
 3\. The DM toolkit · once fights feel easy · Group checks · Loot, gold, XP and rests · Handouts and secret notes · Quick NPCs · Secrets and clues · Session log for Obsidian · Combat log and fun stats\
 A fight alone passes\
@@ -410,4 +410,4 @@ What you told me on 29 December 2026, which this brief is built on.
 | Joining | A code or link once, then remembered |
 | Where characters live | Only on each player’s device |
 | Claude version | Drop it later |
-| First use | The next session, about a week and a half away (around 8 January 2027) |
+| First use | The next session, on 3 January 2027 |

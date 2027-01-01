@@ -219,7 +219,8 @@ Added on 1 January 2027, at the owner’s request. One screen with everything a 
 3. **Send to DM.** It waits for the DM, and the screen says whether it was used.
 
 - **On a phone,** the players’ own side is folded away behind **Your side**, so that the enemies and the first attack fit on one screen. It opens by itself for healing, and names whoever is ticked while it is folded.
-- **On a phone, Actions reads Fight** during a fight and leads here, because a roll on the Actions screen never reaches the DM. While the sheet is being edited it stays Actions.
+- **On a phone, Actions reads Fight** during a fight and leads here, because a roll on the Actions screen never reaches the DM. Whoever is on Actions when a fight is on is brought here, unless they are typing or have something open. While the sheet is being edited it stays Actions.
+- **On a phone, several of a kind share their name:** Goblin 1 2 3, in the order of their numbers. With nine enemies that keeps the first attack on the screen. Once something is sent, the dice result makes room for the next attack.
 - Healing or temporary HP for yourself goes straight onto your own sheet. For anyone else it goes to the DM first.
 - Questions from the DM open over this screen, and never on top of an amount that is being typed.
 - **Spells with two amounts.** Toll the Dead does a d8 to someone unhurt and a d12 to someone who has lost hit points. The player can’t know which, so both are rolled and sent, and the DM’s page picks the right one for each target. The sheets write it as “(d8 if at full HP)”; the number of dice is the same for both. Other wordings are not recognised yet, and are rolled as they always were.
@@ -475,7 +476,7 @@ Instead there is one app with **Run a game** in its menu. Each device opens on t
 
 **Trying unfinished work on real phones.** New work goes to a separate test address first, with its own relay and its own storage, on the same free Cloudflare plan. Your players’ app and characters aren’t touched. Work moves to the party’s app only after you’ve tried it.
 
-The live part also ships switched off, because fixes to the sheet may go out before it is ready. Until release 1 it only shows on a device that has unlocked it, by tapping the version line in Settings five times.
+Live games show on every device from version 1.5. Tapping the version line in Settings five times hides them on that device, and five more taps bring them back. Until someone joins a game or runs one, nothing is sent and the DM’s files are not downloaded. At an address without a relay they don’t show at all.
 
 ### The new name and the address
 
@@ -511,7 +512,7 @@ Campaign tests use invented names, so nothing about your story ends up in the pu
 
 ## Build order
 
-Steps, scope and dates are in the [build plan](build-plan.md) and nowhere else. In short: the relay, then real phones, then the live party, then one change sent all the way to a real sheet and back. Turns, monsters and martial checks come after that. Each step is usable at the table by itself, so 8 January gets whatever is solid by then, with Improved Initiative doing the rest.
+Steps, scope and dates are in the [build plan](build-plan.md) and nowhere else. In short: the relay, then real phones, then the live party, then one change sent all the way to a real sheet and back. Turns, monsters and martial checks come after that. Each step is usable at the table by itself, so the first session gets whatever is solid by then, with Improved Initiative doing the rest.
 
 ## Decisions and what you need to do
 
@@ -524,7 +525,7 @@ Steps, scope and dates are in the [build plan](build-plan.md) and nowhere else. 
 | Let a second DM run a campaign on the same relay? | Yes | They get the host password from you. Their sessions share your free limits, which hold about six sessions a day |
 | Keep the current web address? | Yes, unless you say otherwise | Installed apps open that address |
 | One icon instead of two? | Yes | No separate DM icon. The brief now says the same |
-| QR code in release 2? | Yes | Players type a six-character code on 8 January |
+| QR code in release 2? | Yes | Players type a six-character code |
 
 You also went through the nine assumptions in the brief on 29 December. Eight stand as written. Players now see a rough word for how hurt an ally is, instead of the name alone.
 
@@ -533,7 +534,7 @@ You also went through the nine assumptions in the brief on 29 December. Eight st
 1. **Make a free Cloudflare account.** The free plan is enough. If it ever asks for a payment card, stop and tell me.
 2. **Connect it to GitHub.** In Cloudflare, create an application from GitHub and give it access to the `character-sheet` repository only. You do this twice, once for the party and once for the test address. The clicks are in step 1b of the [build plan](build-plan.md).
 3. **Set the host password** in Cloudflare’s settings for the relay. Let a password manager make it, 20 characters or more. Don’t send it to me; you type it on your laptop when you start a campaign or change laptops, and the app doesn’t keep it.
-4. **Try one fight alone** at the test address by 5 January, then have each player join once from home before the session.
+4. **Try one fight alone** at the test address on 2 January, then have each player join once from home before the session.
 5. **Ask your players** which device they’ll use, and whether their sheet opens in the app with HP and AC filled in.
 6. **Use Chrome or Edge on your Mac** for the DM side, not a Safari tab.
 

@@ -56,7 +56,7 @@ To undo a release, revert its commit, give it a new version number and release t
 - `tools/`: building the app, serving it on your own computer, and the checks before each commit and push
 - `test/`: checks that run the app in a real browser, and the relay in a simulator. The app's checks need sample sheets, which are not included
 - `design/`: what is planned next, and how it will be built
-- `relay/`: the small service that will pass messages between devices during a live game. Live games are still being built, and are hidden in the released app
+- `relay/`: the small service that passes messages between devices during a live game
 - `trial/`: trials for the live connection between devices
 - `CLAUDE.md`: how the project works, for Claude Code
 - `THIRD-PARTY.txt`: licences of the libraries and typefaces

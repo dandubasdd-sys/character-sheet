@@ -1,23 +1,25 @@
 # Build plan for release 1
 
-How to get from version 1.4 to the first live session, around 8 January 2027. **Scope, order, dates and progress live only here.** The other documents point to this one. The [brief](brief.md) says what it should feel like, and the [technical design](technical-design.md) says why it is built this way. Where they are silent, this plan fills the gap. Those parts are marked **(proposal)**: they are engineering choices the owner has not been asked about. Change them if you find something better, and tell him if it changes what he sees.
+How to get from version 1.4 to the first live session, **on Sunday 3 January 2027 at noon**. Until 1 January the plan said around 8 January. **Scope, order, dates and progress live only here.** The other documents point to this one. The [brief](brief.md) says what it should feel like, and the [technical design](technical-design.md) says why it is built this way. Where they are silent, this plan fills the gap. Those parts are marked **(proposal)**: they are engineering choices the owner has not been asked about. Change them if you find something better, and tell him if it changes what he sees.
 
 | Step | State |
 | --- | --- |
 | Damage, undo and saving in today's sheet | Done, version 1.4 |
 | Trial of the relay and of counting changes | Done. The relay and its checks have moved to `relay/` and `test/` |
 | 1a. The relay | Done, and running on Cloudflare |
-| 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it before the release |
+| 1b. Cloudflare and real phones | Both relays are running, and an Android phone passed. **An iPad and an iPhone have not been tried**; the owner put that off on 30 December. Do it in his try on 2 January, or when those players join from home |
 | 1c. Live party | **Done.** The owner tried it at the test address on 30 December, with an Android phone and a Windows PC as players and his Mac as the DM, and every step worked. Not yet released |
-| 1d. One change, all the way there and back | Built on 30 December, and all 39 checks pass, including the fault test with the real `hpRun` on both sample sheets. A second look found ten faults; all are fixed and have a check. It also held at the test address (17 of 17). **The owner has not tried it yet, and no real phone has.** On 30 December he chose to go on with step 2 first. It is part of his try alone, by 5 January. Not yet released |
-| 2. Turns and monsters | Built on 30 December, and all 46 checks pass. One DM and seven players got through three rounds with every sheet right. A second look found eleven things: ten are fixed and have a check, and one stays as the owner chose it (see "The DM is up" under "What the owner decided on 30 December"). It also held at the test address, including a campaign made in the version before. **The owner has not tried it yet, and no real phone has.** It is part of his try alone, by 5 January. Not yet released |
-| 3. Checks, undo, fights ahead and backup | Being built. The plan was agreed with the owner on 30 December |
+| 1d. One change, all the way there and back | Built on 30 December, and all 39 checks pass, including the fault test with the real `hpRun` on both sample sheets. A second look found ten faults; all are fixed and have a check. It also held at the test address (17 of 17). **The owner has not tried it yet, and no real phone has.** On 30 December he chose to go on with step 2 first. It is part of his try alone, on 2 January. Not yet released |
+| 2. Turns and monsters | Built on 30 December, and all 46 checks pass. One DM and seven players got through three rounds with every sheet right. A second look found eleven things: ten are fixed and have a check, and one stays as the owner chose it (see "The DM is up" under "What the owner decided on 30 December"). It also held at the test address, including a campaign made in the version before. **The owner has not tried it yet, and no real phone has.** It is part of his try alone, on 2 January. Not yet released |
+| 3. Checks, undo, fights ahead and backup | Built on 31 December. A second look found 14 faults and four smaller ones; all are fixed and have a check. **The owner has not tried it yet, and no real phone has** |
+| 4. Asked for by the owner on 1 January | Built that day: the Improved Initiative import, the Fight screen for players, the DM asking for any roll, and the screens after a comparison with published design rules. **Not tried by the owner yet** |
+| 5. Release 1, version 1.5 | Built on `next` with live games switched on, and the phone screens looked at once more. All 58 checks pass. It goes to `main` only after his try, with his OK |
 
-## What has to be ready for 8 January
+## What has to be ready for 3 January
 
 The date is fixed, so the amount is not. Each step works at the table by itself, with Improved Initiative doing the rest.
 
-| Finished by 5 January | On the night |
+| Held in his try on 2 January | On the day |
 | --- | --- |
 | Step 1 | **Enough to use.** The app shows the party and sends damage, healing and conditions. Improved Initiative runs turns and monsters |
 | Steps 1 and 2 | The app runs the whole fight. Improved Initiative stays open as the backup |
@@ -42,7 +44,7 @@ Never start a step to save the date while the one before it still has a known fa
 | Undo, reconnecting, the list of what happened while away | Players healing or buffing each other from their device: until then the DM sends it (2, agreed 30 December) |
 | A backup file at the start and end of a session, and **Copy the fight as text** at any time | A backup file that keeps itself up to date (2). Session log, fun stats, loot, XP, handouts, NPCs, secrets (3) |
 
-The Improved Initiative import joins release 1 only if step 3 is finished by the phone test, around 4 January.
+The Improved Initiative import is in: step 3 was finished in time.
 
 ## How each step is worked
 
@@ -66,7 +68,7 @@ A phone can't open a page on the Mac's own `localhost`, and installing needs a s
 
 - The app picks its relay by the address it was opened from. On the test address it shows a **Test copy** label all the time, so nobody keeps a real character there.
 - Both addresses go into `connect-src` in `tools/build.mjs`, for the party version only. The built files stay the same for both.
-- **The live part still ships switched off** until release 1, because sheet fixes may go out before then. **Unlock (agreed 30 December):** tap the version line under "This app" in Settings five times. It is kept in `localStorage`, and five more taps lock it again. On the test address it is always on.
+- **Live games are switched on for everyone from version 1.5,** wherever the app has a relay. Five taps on the version line under "This app" in Settings hide them on that device, and five more bring them back (agreed 30 December, then the other way round). It is kept in `localStorage`. On the test address they are always on.
 
 ## Step 1: join, live party and the first changes
 
@@ -298,10 +300,10 @@ Two more are not kept, because only the newest matters: `card` (a player's live 
 
 **There is no practice night.** The owner said on 30 December that he can't do one. It was the only time several real phones would have tried this together before the session, so two things take its place **(agreed 30 December)**:
 
-1. **The owner alone,** by 5 January, at the test address: one fight with his Mac, an Android phone and a Windows PC, about 30 minutes. An iPad and an iPhone if he can borrow them.
+1. **The owner alone,** on 2 January, at the test address: one fight with his Mac, an Android phone and a Windows PC, about 40 minutes. An iPad and an iPhone if he can borrow them.
 2. **Everyone from home,** after the release and before the session: each player joins once, and the owner sends them 1 damage and takes it back.
 
-What neither can show is seven real phones at once in one room. Until 8 January that has only been tested with browsers on one computer, so Improved Initiative stays open as the backup.
+What neither can show is seven real phones at once in one room. Until 3 January that has only been tested with browsers on one computer, so Improved Initiative stays open as the backup.
 
 ## Getting the party ready
 
@@ -310,20 +312,19 @@ Seven people installing, opening a sheet and joining for the first time at the t
 | By | Who | What |
 | --- | --- | --- |
 | 2 January | Owner | Ask each player: which device, is the app installed, does their own sheet open in it with HP and AC filled in? Anyone who can't gets a simple entry |
-| 5 January | Owner, alone | One fight at the test address with three devices, about 30 minutes. The list of clicks is made with step 3 |
-| Once that has held, 6 January if possible and 7 January at the latest | Claude Code | Release with the live part switched on |
+| Saturday 2 January, 3 pm | Owner, alone | One fight at the test address with three devices, about 40 minutes |
+| That evening, by 8 pm, once it has held | Claude Code | Release 1.5, with his OK |
 | With that release | Claude Code | **A step-by-step guide with pictures,** asked for by the owner on 30 December: starting a game from beginning to end, once as the DM and once as a player. Make it when the build is final, so the pictures match what people see. Invented names only |
 | Between that release and the session | Everyone | **Join from home.** The owner opens the join panel for half an hour, and each player joins once. He sends each of them 1 damage and takes it back. A tile that shows the right numbers afterwards means that player is ready. Anyone who can't join gets a simple entry. Each exports their PDF as a backup |
-| 8 January | Everyone | Open the app. It reconnects by itself |
+| Sunday 3 January, noon | Everyone | Open the app. It reconnects by itself |
 
 ## Dates that decide
 
 | When | Decide |
 | --- | --- |
-| 4 January, phone test | Which step is really finished? That is what 8 January gets. Switch the rest off. The Improved Initiative import only joins if step 3 is done |
-| The owner's try, by 5 January | **Go** if every sheet was right at the end, a locked phone came back by itself, and nothing was lost. Otherwise fix and repeat it, or fall back one row in the first table |
+| The owner's try, Saturday 2 January | **Go** if every sheet was right at the end, a locked phone came back by itself, and nothing was lost. Otherwise fix and repeat it, or fall back one row in the first table. **If it hasn't held by 8 pm, Sunday runs on Improved Initiative** and the release comes later |
 | After that try | Fixes only, each with a check that failed before the fix |
-| 8 January, and any game day | Push nothing to `main`: a relay update cuts every connection, and an app update asks players to restart |
+| 3 January, and any game day | Push nothing to `main`: a relay update cuts every connection, and an app update asks players to restart |
 | The week after | Ten minutes on what slowed the table down, and the problem reports. Then choose what comes next |
 
 **Releases 2 and 3 are a list of wishes, not a plan.** They were chosen before anyone had played with this. After each session, pick the two or three things that would have helped most that night, and release those.
@@ -359,7 +360,7 @@ Checked on 29 December 2026 against Cloudflare's [rules for Durable Objects](htt
 | One amount to several players at once | Yes, in step 1d, built last |
 | A monster at 0 HP | Players see nothing until the DM presses a button. Until then its turn still comes round, because a skipped turn would give it away. After that it reads "Down" and is skipped |
 | Whose turn it is, for monsters | Players always read "The DM is up", whichever monster acts, so a hidden one doesn't stand out. The names stay in the turn order. It isn't airtight: the technical design says when a player could guess |
-| The practice night | He can't do one. He tries a fight alone by 5 January, and every player joins once from home before the session. Improved Initiative stays ready |
+| The practice night | He can't do one. He tries a fight alone on 2 January, and every player joins once from home before the session. Improved Initiative stays ready |
 
 Nothing is waiting for him.
 

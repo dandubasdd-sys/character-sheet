@@ -1,5 +1,10 @@
 [
   {
+    "v": "1.5",
+    "date": "2 January 2027",
+    "t": "Live games. Join your DM's game with a code, under More or Game. Damage and healing arrive on your sheet, and you see when it is your turn. Your character stays on your device, and nothing is shared until you join."
+  },
+  {
     "v": "1.4",
     "date": "29 December 2026",
     "t": "Steadier hit points. Two changes at the same moment both count, Undo gives back the amount taken without losing anything since, and damage at 0 hit points marks a failed death save, with a button for a critical hit. Saving is steadier too."

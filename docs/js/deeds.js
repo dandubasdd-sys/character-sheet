@@ -8,19 +8,26 @@ const Deeds = {
   inn: () => Live.on() && !!Turns.f && !!Turns.me(), on: () => S.view === "fight" && !!Turns.f && !!Turns.me(),
   reset() { Object.assign(this, { to: {}, d: null, sent: [], bad: "", busy: false, side: false }); this.close(); },
   // the DM's page has said how the fight stands. f0: how it stood before
-  hear(f0) { const f = Turns.f; if (!f || !f0 || f.id !== f0.id) this.reset(); if (f) for (const i in this.to) if (!f.l.some((x) => x.id === i && !x.dn)) delete this.to[i]; if (S.view !== "fight" || !S.ready) return; if (!f && f0) { UI.go("play"); return toast("The fight is over."); } this.draw(); },
+  hear(f0) { const f = Turns.f; if (!f || !f0 || f.id !== f0.id) this.reset(); if (f) for (const i in this.to) if (!f.l.some((x) => x.id === i && !x.dn)) delete this.to[i]; if (!S.ready) return; this.lead(); if (S.view !== "fight") return; if (!f && f0) { UI.go("play"); return toast("The fight is over."); } this.draw(); },
+  // On a phone, whoever is on Actions when a fight is on goes to the Fight screen by themself: what is rolled on Actions never reaches the DM. Not while they type, edit, hold a finger down or have something open
+  lead() { if (Ph.on && S.view === "play" && this.inn() && !S.edit && !Party.down && !$("dialog[open]") && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) { UI.go("fight"); scrollTo(0, 0); } },
   draw() { if (S.view === "fight" && S.ready) UI.draw(); this.fill(); },
 
   // ---------- who ----------
   foes: () => Turns.f.l.filter((x) => x.k === "m" && !x.dn), mates: () => Turns.f.l.filter((x) => x.k !== "m"),
   // a fight with one monster left needs no tick
   picked(hit) { const l = hit ? this.foes() : this.mates(), p = l.filter((x) => this.to[x.id]); return p.length || !hit || l.length !== 1 ? p : l; },
-  chips(l, hit) { const p = this.picked(hit), me = Turns.me(); return l.map((x) => { const y = p.includes(x), w = x.dn ? "Down" : x.w || ""; return btn("dto", esc(x.n) + (x === me ? " (you)" : "") + (w ? " <small>" + esc(w) + "</small>" : ""), y ? "on" : "", { id: x.id }).replace("<button", '<button aria-pressed="' + y + '"'); }).join(""); },
+  // On a phone, several of a kind share their name: Goblin 1 2 3, in the order of their numbers. Each button still holds the whole name, for a screen reader
+  chips(l, hit) {
+    const p = this.picked(hit), me = Turns.me(), one = (x, t) => { const y = p.includes(x), w = x.dn ? "Down" : x.w || ""; return btn("dto", (t || esc(x.n)) + (x === me ? " (you)" : "") + (w ? " <small>" + esc(w) + "</small>" : ""), y ? "on" : "", { id: x.id }).replace("<button", '<button aria-pressed="' + y + '"'); }; if (!Ph.on || !hit) return l.map((x) => one(x)).join("");
+    const kinds = new Map(); for (const x of l) { const m = /^(.+) (\d+)$/.exec(x.n), k = m ? "n " + m[1] : "i " + x.id; kinds.set(k, (kinds.get(k) || []).concat({ x, k: m && m[1], n: m && Number(m[2]) })); }
+    return [...kinds.values()].map((g) => (g.length < 2 ? one(g[0].x) : '<span class="dkind"><b aria-hidden="true">' + esc(g[0].k) + "</b>" + g.sort((a, b) => a.n - b.n).map(({ x, k, n }) => one(x, '<span class="sr">' + esc(k) + " </span>" + n)).join("") + "</span>")).join("");
+  },
 
   // On a phone your own side is folded away, so that the enemies and your attacks are on the screen together. It opens by itself for whatever is for them
   own() {
-    const l = this.mates(), p = l.filter((x) => this.to[x.id]), all = '<div class="chips" role="group" aria-label="Your side">' + this.chips(l, false) + "</div>", type = btn("dtype", "Type in what you rolled", ""); if (!Ph.on) return all + '<p class="hint">Tap who it is for, then roll below. Or roll your own dice and type it in.</p><div class="btns">' + type + "</div>";
-    const must = !!this.d && this.d.k !== "hit", open = this.side || must; return '<div class="btns dside">' + btn("dside", "Your side" + (p.length && !open ? ": " + esc(p.map((x) => x.n).join(", ")) : ""), p.length && !open ? "on" : "").replace("<button", '<button aria-expanded="' + open + '"' + (must ? " disabled" : "")) + type + "</div>" + (open ? all : "") + (this.sent.length ? "" : '<p class="hint">Tap who you hit, then roll below.</p>');
+    const l = this.mates(), p = l.filter((x) => this.to[x.id]), all = '<div class="chips" role="group" aria-label="Your side">' + this.chips(l, false) + "</div>", type = btn("dtype", Ph.on ? "Type in a roll" : "Type in what you rolled", ""); if (!Ph.on) return all + '<p class="hint">Tap who it is for, then roll below. Or roll your own dice and type it in.</p><div class="btns">' + type + "</div>";
+    const must = !!this.d && this.d.k !== "hit", open = this.side || must; return '<div class="btns dside">' + btn("dside", "Your side" + (p.length && !open ? ": " + esc(p.map((x) => x.n).join(", ")) : ""), p.length && !open ? "on" : "").replace("<button", '<button aria-expanded="' + open + '"' + (must ? " disabled" : "")) + type + "</div>" + (open ? all : "");
   },
 
   // ---------- what was rolled ----------
@@ -54,7 +61,7 @@ const Deeds = {
     const to = this.picked(hit), parts = clean(d.parts), full = clean(d.full), h = String(d.h === undefined ? "" : d.h).trim().replace(/[−–]/g, "-"); if (!to.length) { no(hit ? "Tap who you hit first." : "Tap who it is for first."); const e = $(".dwho"); if (e && !this.dlg) e.scrollIntoView({ block: "center" }); return; } if (to.length > 12) return no("Up to 12 at once."); if (!parts.length) return no("Type the amount, a whole number."); if (h && !/^[+-]?\d{1,2}$/.test(h)) return no("Your total to hit is a whole number. Leave it empty if you didn't roll one.");
     const me = Turns.me(), self = !hit && to.includes(me), rest = to.filter((x) => x !== me || hit); this.busy = true; this.draw(); let id = "";
     try { if (rest.length) id = await Party.tk.say({ t: "deed", f: f.id, k: d.k, on: rest.map((x) => x.id), ...(hit ? { parts, ...(full.length ? { full } : {}), ...(d.sv ? { sv: d.sv } : {}), ...(d.half ? { half: true } : {}) } : { n: parts[0].n }), ...(d.w ? { w: d.w } : {}), ...(h ? { h: Number(h) } : {}), ...(d.crit ? { crit: true } : {}) }); } finally { this.busy = false; } if (rest.length && !id) return no("That could not be sent. Tell your DM.");
-    if (rest.length) this.sent = [{ id, t: this.amount({ ...d, parts, full }) + " to " + rest.map((x) => x.n).join(", "), st: "wait" }].concat(this.sent).slice(0, 12); this.d = null; this.bad = ""; this.close(); this.draw(); if (rest.length) toast("Sent to your DM."); if (self) await (d.k === "heal" ? heal(parts[0].n) : hpRun("Temporary hit points", { temp: parts[0].n })); // your own sheet is yours to change
+    if (rest.length) this.sent = [{ id, t: this.amount({ ...d, parts, full }) + " to " + rest.map((x) => x.n).join(", "), st: "wait" }].concat(this.sent).slice(0, 12); this.d = null; this.bad = ""; this.close(); this.draw(); { const D = $("#dice"); if (D.classList.contains("mini")) D.classList.remove("show", "mini"); } /* the roll is listed under Who now, and it lay over the next attack */ if (rest.length) toast("Sent to your DM."); if (self) await (d.k === "heal" ? heal(parts[0].n) : hpRun("Temporary hit points", { temp: parts[0].n })); // your own sheet is yours to change
   },
   // what the DM did with it. It needs no answer, so it is never a prompt
   answers() {
@@ -95,7 +102,7 @@ Views.fight = () => {
   if (!Live.on()) return Views.play(); // live games are hidden: the same as Actions, with nothing about a DM
   const f = Turns.f; if (!f || !Turns.me()) return '<div class="blank"><h2>' + (f ? "You aren't in this fight yet" : "No fight is on") + "</h2><p>" + (f ? "Your DM can add you to it." : "When your DM runs one, your attacks, spells and features are here together.") + "</p>" + btn("go", "Back to your sheet", "main", { v: "play" }) + "</div>";
   feLoad(); const D = Deeds, k = D.show, has1 = spellList().length, foes = D.foes(), part = Object.fromEntries(playCards("all").map(([a, h]) => [a, h])), one = (a) => (k === "all" || k === a ? part[a] || "" : ""), times = { bonus: /bonus/i, reaction: /reaction/i }, sp = (k === "all" || k === "spell") && has1 ? D.spells() : "", timed = times[k] && has1 ? D.spells(times[k]) : "";
-  return '<div class="dfight"><div class="dtop"><section class="fr dwho" data-quiet="1"><h2>Who</h2>' + (foes.length ? '<div class="chips" role="group" aria-label="Enemies">' + D.chips(foes, true) + "</div>" : '<p class="hint">No enemies you can see.</p>') + D.own() + D.past() + "</section>" + (Ph.on ? "" : hpBox()) + "</div>" +
+  return '<div class="dfight"><div class="dtop"><section class="fr dwho" data-quiet="1"><h2>' + (!Ph.on ? "Who" : D.d && D.d.k !== "hit" ? "Who is it for?" : "Who do you hit?") + "</h2>" + (foes.length ? '<div class="chips" role="group" aria-label="Enemies">' + D.chips(foes, true) + "</div>" : '<p class="hint">No enemies you can see.</p>') + D.own() + D.past() + "</section>" + (Ph.on ? "" : hpBox()) + "</div>" +
     '<div class="chips flt" role="group" aria-label="What to show">' + D.SHOW.filter(([a]) => a !== "spell" || has1).map(([a, t]) => btn("dshow", t, k === a ? "on" : "", { v: a }).replace("<button", '<button aria-pressed="' + (k === a) + '"')).join("") + '</div><div class="pbody dall"><div>' + one("attack") + (sp ? card("Spells", sp) : "") + (timed ? card(k === "bonus" ? "Bonus action spells" : "Reaction spells", timed) : "") + "</div><div>" + one("bonus") + one("reaction") + one("limited") + one("action") + "</div></div>" + D.tray() + "</div>";
 };
 Object.assign(ACT, { dside: () => { Deeds.side = !Deeds.side; Deeds.draw(); }, dto: (d) => Deeds.tick(d.id), dsend: () => Deeds.send(), dtype: () => Deeds.open(), ddrop: () => { Deeds.d = null; Deeds.bad = ""; Deeds.draw(); }, dshow: (d) => { Deeds.show = d.v; UI.draw(); } });

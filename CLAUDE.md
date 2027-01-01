@@ -86,7 +86,7 @@ Push nothing to `main` on the day of a session. To undo a release, see "If a rel
 - Cloudflare deploys `relay/` from `main` for the party and from `next` for the test address, so a push that changes it reaches a live service. For `main`, the push check wants the full `npm test` on that exact relay first. For `next` nothing stops you, so run it yourself.
 - `cd trial && npm install && npm run taps` shows why the DM screen is drawn differently from the sheet.
 - The steps, and what each must pass, are in `design/build-plan.md`. Work through them in order, each in a new session, the way "How each step is worked" says. Stop after each so the owner can try it, and keep its table of steps up to date.
-- Until release 1 is ready, the live part stays hidden unless the device has unlocked it. The build plan says how.
+- Live games show on every device since version 1.5, wherever there is a relay (`Live.on`). Five taps on the version line in Settings hide them on that device. `live-release` checks the update from 1.4, a first game at the party's own address, and the way back.
 - The relay stores nothing about the game. Monster HP, AC and hidden names are never sent to a player's device.
 - The owner sets the party relay's host password in Cloudflare himself. Never ask for it, and never ask for a key or a login. Only the test relay's password is known here.
 

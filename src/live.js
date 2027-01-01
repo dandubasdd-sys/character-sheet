@@ -12,8 +12,8 @@ const Live = {
     if (l.hostname === "dandubasdd-sys.github.io") this.relay = "wss://union-relay.character-union.workers.dev"; else if (l.hostname === "union-test.character-union.workers.dev" || (here && /^\/[^/]*$/.test(l.pathname))) { this.relay = own; this.test = true; }
   },
   get(k, d) { try { const v = localStorage.getItem("st-" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("st-" + k, JSON.stringify(v)); } catch (e) {} },
-  // Hidden until release 1, except at the test address. Five taps on the version line in Settings show it, five more hide it
-  on() { return this.test || this.get("live", false) === true; },
+  // On for everyone since 1.5, wherever there is a relay. Five taps on the version line in Settings hide it on this device, and five more show it again, except at the test address
+  on() { return this.test || this.get("live", !!this.relay) === true; },
   taps: [], tap() { const t = Date.now(); this.taps = this.taps.filter((x) => t - x < 4000).concat(t); if (this.test || this.taps.length < 5) return false; this.taps = []; this.set("live", !this.on()); if (!this.on()) this.set("side", "p"); return true; },
   // one app, which opens on the side used last
   go(side) { this.set("side", side); location.href = side === "dm" ? "dm.html" : "./"; },
