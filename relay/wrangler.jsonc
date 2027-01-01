@@ -19,6 +19,8 @@
   },
   // The websites whose pages may connect, with a space between them
   "vars": { "ALLOW": "https://dandubasdd-sys.github.io" },
+  // A deploy stops if this is missing in Cloudflare. Only its name goes here
+  "secrets": { "required": ["HOST_PASSWORD"] },
   // Only the lines the relay writes itself. The automatic ones hold web addresses, and those name the room
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "workers_dev": true,

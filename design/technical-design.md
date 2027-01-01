@@ -130,10 +130,10 @@ The answer lists what changed, in amounts, and undo gives those amounts back. Te
 
 | Where | What | How long |
 | --- | --- | --- |
-| Player’s device, in the sheet | The sheet, as now. New: the result of any change whose answer hasn’t been confirmed yet. It is left out of the exported PDF and of problem reports | Seconds, usually |
+| Player’s device, in the sheet | The sheet, as now. New: what each of the last 40 live changes did, in amounts and without names. It is left out of the exported PDF and of problem reports | Until 40 newer ones have come |
 | Player’s device, kept separately | Which campaign each character belongs to, this device’s own key, and messages waiting to go out or be answered | Until they leave the campaign |
 | DM’s laptop | Campaigns, the party list, encounters, your own monsters, the current fight and its last 100 steps, each player’s last known numbers, and messages waiting to go out | Until you delete them |
-| A backup file on the DM’s laptop | Everything in the row above except the keys, offered at the start and end of each session | Until you delete it |
+| A backup file on the DM’s laptop | The party’s names and last numbers, every fight, and your own monsters. No keys, no unanswered changes and no steps for Undo. Offered at the start and end of each session | Until you delete it |
 | Relay | The list of approved devices: a scrambled copy of each key, and no names | Until you remove the device or delete the campaign |
 | GitHub | The app’s files and the free monster data | Public |
 
@@ -182,7 +182,7 @@ Version 1.4 split that code in two: one part works out what a hit comes to, and 
 | Damage at 0 HP | One failed death save, or two from a critical hit. Death if the damage is as high as their maximum HP | Done in version 1.4 |
 | Healing | Up to the maximum, and clears death saves | Temporary HP from you |
 | Condition or effect | The conditions list and the effects that exist now | Who caused it, and when it ends |
-| Roll initiative, or a check | A prompt for the die; the app adds the bonus from the sheet | The prompt |
+| Roll initiative, a check or a save | A prompt for the die, or for the total; the app adds the bonus from the sheet. A save that fails by itself, as when Paralyzed, says why | The prompt |
 | Undo | Gives the amounts back | Done in version 1.4 |
 
 ### When the sheet is busy
@@ -202,17 +202,35 @@ Version 1.4 also changed saving. Saves run strictly one after another, and each 
 
 ### The session bar
 
-While a session is running, one bar sits under the character’s numbers. It shows whose turn it is, and opens the turn order, **Martial check** and **End turn**. Outside a session it isn’t there, and the app is the same as today.
+While a session is running, one bar sits under the character’s numbers. It shows whose turn it is, and opens the **Fight** screen, the turn order, **Martial check** and **End turn**. Outside a session it isn’t there, and the app is the same as today.
+
+The bar stays at the top when the page is scrolled, under the hit points where those stay too, so **End turn** is always in reach. On a phone held sideways the hit points scroll away to make room.
 
 The bar is drawn separately from the sheet. The sheet also waits to redraw while a finger is down, so a live update can’t swallow a tap.
 
 If an app update arrives during a session, it waits until the session ends. Today the app can reload by itself when another window takes an update.
 
+### The Fight screen
+
+Added on 1 January 2027, at the owner’s request. One screen with everything a player needs on their turn: who it is for, attacks, spells, bonus actions, reactions, features with limited uses, hit points, and **End turn** always in reach. It shows the sheet’s own cards, so a roll there is the same roll as anywhere else. Nobody has to use it: saying it aloud still works, and the DM can enter it (see “What players do”).
+
+1. Tap who it is for. That stays for the next attack. If only one enemy is left, no tap is needed.
+2. Roll in the app, or roll real dice and use **Type in what you rolled**.
+3. **Send to DM.** It waits for the DM, and the screen says whether it was used.
+
+- **On a phone,** the players’ own side is folded away behind **Your side**, so that the enemies and the first attack fit on one screen. It opens by itself for healing, and names whoever is ticked while it is folded.
+- **On a phone, Actions reads Fight** during a fight and leads here, because a roll on the Actions screen never reaches the DM. Whoever is on Actions when a fight is on is brought here, unless they are typing or have something open. While the sheet is being edited it stays Actions.
+- **On a phone, several of a kind share their name:** Goblin 1 2 3, in the order of their numbers. With nine enemies that keeps the first attack on the screen. Once something is sent, the dice result makes room for the next attack.
+- Healing or temporary HP for yourself goes straight onto your own sheet. For anyone else it goes to the DM first.
+- Questions from the DM open over this screen, and never on top of an amount that is being typed.
+- **Spells with two amounts.** Toll the Dead does a d8 to someone unhurt and a d12 to someone who has lost hit points. The player can’t know which, so both are rolled and sent, and the DM’s page picks the right one for each target. The sheets write it as “(d8 if at full HP)”; the number of dice is the same for both. Other wordings are not recognised yet, and are rolled as they always were.
+- The record of recent taps, which goes into a problem report, says only “in the fight” here, so no name gets into it.
+
 ### Keeping the screen on
 
-During a fight the app asks the device to keep its screen on. On iPhones, home screen apps can do this [from iOS 18.4](https://developer.apple.com/documentation/safari-release-notes/safari-18_4-release-notes.md). On older ones, the app suggests a longer Auto-Lock time for the evening.
+During a fight the app asks the device to keep its screen on. On iPhones, home screen apps can do this [from iOS 18.4](https://developer.apple.com/documentation/safari-release-notes/safari-18_4-release-notes.md). On older ones, the app suggests a longer Auto-Lock time for the evening. A browser lets go of the screen whenever the page is hidden, so the app asks again each time it is back. If the laptop is gone, or nobody has touched the DM’s page for an hour, the screen may go off again.
 
-“You’re next” changes the bar’s colour and wording, and vibrates on Android. iPhones don’t let web apps vibrate.
+“You’re next” changes the bar’s colour and wording, and vibrates on Android. So do “Your turn” and anything that needs an answer. iPhones don’t let web apps vibrate.
 
 ## The DM side
 
@@ -224,7 +242,7 @@ Turn order, damage and timers live in one file that has no screen code in it. Te
 
 **Undo is a copy, not a calculation.** The fight as it was before each action is kept for 100 steps, about 1 MB for a big fight. Undo puts the last copy back. The first version had every action work out its own reverse, which is a new chance for a mistake with every feature added.
 
-Players’ sheets are the exception, because they aren’t part of that record. When a step you undo had changed a sheet, the app sends that player an undo as well.
+Players’ sheets are the exception, because they aren’t part of that record. So each step also remembers which changes it sent to whom. Undo puts the copy back and sends an undo for each of those, saved together, and the button says all of it first: “Undo: 12 to Wren, 6 to Goblin 2”. Something sent to players alone is a step too. A change that was already taken back another way comes off its step, so nothing is given back twice. If a player joined again before answering, nobody can know whether the old device took the hit, so the page asks you to look at their hit points instead of telling you to correct them. If a step had reached a sheet and no session is running, nothing is undone and the page says so.
 
 | Action | What it does |
 | --- | --- |
@@ -233,6 +251,8 @@ Players’ sheets are the exception, because they aren’t part of that record. 
 | Damage or heal a player | Sends a change, shows it as waiting, and records the player’s answer |
 | Add, remove, hide or move someone | Changes the order; the turn stays with whoever has it |
 | Martial check | Shows you the total beside the real HP; your wording goes to that player only |
+| Ask for a check or a save | Asks one player, several or everyone; shows who passed |
+| What a player did | Waits for you, then hurts or heals whoever it was for, in one step |
 
 The fight is saved to your laptop after every action. If the page reloads or the laptop sleeps, it opens on the same turn.
 
@@ -242,15 +262,26 @@ The sheet redraws a whole view at a time. That is fine for one person, but your 
 
 So the DM screens use [Preact](https://preactjs.com) with a small add-on called htm. Together they are 5 KB compressed, free to use, need no build step, and only change what is different. The same test counted 60 of 60. The player side keeps its current drawing code.
 
+**What arrives must not catch a click or a key that was meant for something else.** A martial check pushes the fight down when it appears, and lets it move up again when it is answered. So a click in the first half second after one appears doesn’t count, and neither does the second half of a double click on an answer. If a field goes away while you type in it, the rest of the word doesn’t run the shortcut keys.
+
 ### One DM screen at a time
 
 If the DM side is opened in a second tab, the new one takes over and the old one shows “Opened somewhere else”. Two running at once would each think they own the fight.
 
 ### Turn order
 
-- Highest initiative first, then the higher Dexterity, then the order you drag them into.
+- Highest initiative first, then the higher Dexterity, then the order you put them in with the arrows. A player's device sends only the initiative bonus, so theirs is worked out from that.
 - Late arrivals slot in by their number and act this round only if their place hasn’t passed.
 - When a turn starts, the player after it gets **You’re next**. Hidden monsters are skipped when working out who that is, so nobody is told a hidden one exists.
+
+### Attacks on the DM’s page
+
+- **Whoever an attack misses is sent nothing.** The page compares the roll with each target’s Armor Class. The DM can tick **It hits them anyway**, for that one roll. Without a roll in the app, or without a known Armor Class, everyone ticked is hit, because the DM’s own dice decided.
+- **The panel stays open** after an attack, with the same targets and without the numbers, so a second press sends nothing by mistake. It says what was sent. A breath or another saving throw closes it, and always starts with nobody ticked.
+- What a monster may do in one turn (its Multiattack) is written above its attacks.
+- On a wide screen the turn order stays in view and scrolls by itself to whoever’s turn it is, once for each turn. **Start the fight** stays in view under a long list.
+- The keys **N**, **U**, **D** and **/** are shown beside what they do, on a computer with a mouse.
+- The edge of every box to type in has a contrast of at least 3 to 1 with what is around it.
 
 ### What players are sent
 
@@ -259,7 +290,7 @@ The laptop builds a separate, smaller copy of the fight for players. It is made 
 | Field | Players | Monsters | Allies |
 | --- | --- | --- | --- |
 | Name and place in the order | Yes | Yes, unless hidden | Yes |
-| HP and conditions | Exact | Never | A rough word for HP; conditions by name |
+| HP and conditions | Exact | Never, only “Down” once you say so | A rough word for HP; conditions by name |
 | Initiative number, AC, stat block, notes | No | Never | Never |
 
 At 0 HP other players see **Down**, not the death save count.
@@ -268,16 +299,51 @@ An ally’s word is worked out on your laptop: Unhurt, Hurt, Bloodied at half HP
 
 **Hidden monsters can give themselves away** in ways a list of fields doesn’t catch. These are handled too:
 
-- Numbering: players would notice Goblin 1, 2 and 4. Players see numbers given out as each one appears.
-- Turns: while a hidden one acts, players see “The DM is up”, which they also see for some ordinary turns if you want.
+- Numbering: players would notice Goblin 1, 2 and 4. So a monster gets its number when it is first shown, on both screens, and until then yours says “hidden”.
+- Turns: players read “The DM is up” on every monster’s turn, hidden or not (decided 30 December). The names are still in the turn order. **This isn’t airtight:** when a hidden monster acts between two players and no monster they can see stands there, “The DM is up” appears where the order shows nobody. The DM can be up for other reasons, but a sharp player may guess.
+- Falling: a monster at 0 HP looks the same to players, and keeps its place, until you press **Tell the players it’s down** (decided 30 December).
+- Timing: players’ copy goes out only when something in it has changed, so damage to a monster sends nothing.
 - Damage: a hit from someone hidden arrives as “Something hits you”.
 
 ### Martial check
 
-1. The player’s device sends the die and their proficiency bonus.
+1. The player presses **Check** beside a monster in the turn order, and types what the d20 shows or rolls in the app. Their device sends the die and the proficiency bonus.
 2. Your screen shows the total, the monster’s HP, and buttons for Unhurt, Hurt, Bloodied, Nearly down and your own words. Bloodied is marked for you at half HP or less.
 3. At exactly 1 HP the answer is already filled in as **“One rat”**.
 4. Your answer goes to that one device, and the relay keeps no copy.
+
+A check never touches a sheet. Like the question for initiative, it is in no list and not in “While you were away”. Each player can have one open. Asking again replaces it in the same place, and what you had started to type stays. If you have scrolled down, the bar at the top says that a check waits. The answer never pushes aside a hit the player is working out. A check on something hidden, gone or in another fight gets the same “no answer” as one on nothing at all, so it can’t be used to look for hidden monsters. Checks are kept beside the fight and not in the copies for Undo, so an answered one doesn’t come back.
+
+### Asking players to roll
+
+- **Initiative, at any time.** Someone who joins late has a button in the turn order: **Add Wren to the fight**. It puts them in and asks for their initiative in one press. Someone who closed the question, or has a number already, can be asked again. The old number counts until the new one comes.
+- **Ask for a check** covers the 18 skills, the six saves and the six plain ability checks, for one player, several or everyone. A DC is optional. It never leaves the DM’s page, so the player only hears what to roll.
+- Answers arrive as totals, and the page marks who passes. Anyone can be asked again, and an open question can be taken back. It is there again after a reload on either side.
+- These questions are kept beside the fight, like martial checks. Undo neither loses an answer nor brings a question back.
+
+### What players do
+
+A player’s message says who, how much, and with what. It changes nothing by itself. The DM’s page shows it against the real numbers: whether the roll beats the Armor Class, what resistances leave, and which of two amounts applies. Each target gets **All**, **Half** or **None**, and for a save the page can roll for the monsters. **Deal it** is one step, so one Undo takes all of it back.
+
+- A player can only mean someone they can see. Something hidden gets the same answer as something that isn’t there.
+- A player can have a handful waiting. More than that is refused, so a broken device can’t fill the screen. A refusal is sent by itself. Until 1 January 2027 each one sent everything that device hadn’t confirmed all over again, and a device that confirmed nothing could get the DM’s page closed by the relay for half a minute.
+- Healing another player still ends as a question on that player’s own sheet.
+
+**When they say it aloud instead,** the panel **What Wren does** is at the top on that player’s turn: tick who it is for, type the amount, press Enter. Their attacks are buttons that fill in the damage type. What was ticked stays for the next attack. The same panel is there, folded, for anyone out of turn.
+
+### Where damage comes from
+
+Whoever’s turn it is stands first and is chosen already. Beside it are buttons for everyone else (someone hidden is only ever **Something**), **A spell effect**, **The environment**, and whatever was typed earlier in this fight. A choice counts for one hit and then goes back, so a reaction or a wall of fire in the middle of a monster’s turn doesn’t stay on the next hit.
+
+### Fights set up ahead
+
+**Keep it for later** puts a fight away with its monsters and without the party. The party is added when it is opened, so it matches who is there that night. A fight holds 60. If a very big one doesn’t fit together with the party, the page says who was left out.
+
+### The backup file
+
+A text file with one campaign: its name, the party’s names and last numbers, every fight, and your own monsters. It holds no keys, so whoever finds it can’t get into the game. Players who have left the campaign aren’t in it. Unanswered changes, open questions and the steps for Undo are left out, because a player may have answered after the file was saved, and sending again would count a hit twice.
+
+Opening one always makes a new campaign and changes nothing that is there. The file is treated like a message from a stranger: every part is checked for its kind, shape and size, and what can’t be read is left out and counted. Each player then leaves the old campaign on their device, joins with a code, and you let them in to their old place.
 
 ## Joining, trust and privacy
 
@@ -333,7 +399,7 @@ Phones drop out all the time: every time one locks, its connection closes. The d
 | Case | During | Afterwards |
 | --- | --- | --- |
 | A phone locks or loses signal | Their sheet works. Your changes wait on your laptop | They get one list of what happened, with **Accept all** |
-| A phone dies | You run a simple version from the last known numbers. Each change you make is also kept for the real sheet | When they return, the same list appears on their sheet |
+| A phone dies | You carry on with their real entry. Each change waits for their sheet, and your screen shows what they would have once it is in | When they return, the same list appears on their sheet |
 | Your laptop sleeps or reloads | Players keep their sheets and see that you’re away. What they do waits on their devices | The fight opens on the same turn, and their answers arrive |
 | The wifi fails for everyone | Each device carries on alone. You mark people’s changes yourself | Everything unsent goes out by itself when the wifi is back |
 | The relay is down or over its limit | Same as the wifi failing | Same, with a message saying it isn’t your wifi |
@@ -347,7 +413,7 @@ Order does matter at the two ends of the scale: at 0 HP, and at the maximum. Fro
 
 ## Monsters
 
-The app will use the monster data from [Open5e](https://github.com/open5e/open5e-api), a free community project. I’ll spot-check it against the official rules document.
+The app takes the monsters straight from the official rules document, and compares them with [Open5e](https://github.com/open5e/open5e-api), a free community project. It was planned the other way round, but Open5e's copy misses resistances and has mistakes in its texts.
 
 | Source | Monsters | Licence | When |
 | --- | --- | --- | --- |
@@ -356,11 +422,11 @@ The app will use the monster data from [Open5e](https://github.com/open5e/open5e
 | Creature Codex | 356 | Open Game License 1.0a | Release 2 |
 | Tome of Beasts 1, 2 and 3 | 391, 383 and 397 | Open Game License 1.0a | Release 2 |
 | Monsters you type in | Any | Stay on your laptop | Release 1 |
-| Improved Initiative export | Whatever is in your file | Stay on your laptop | Release 2, or sooner (see Decisions) |
+| Improved Initiative export | Whatever is in your file | Stay on your laptop | Release 1 |
 
 As I read them, both licences allow a free public app. The Open Game License asks for more: its full text, and each book’s own credits page, must be included. That is why those books wait for release 2. I’m not a lawyer, and nothing from a book without an open licence goes in.
 
-**Monsters from those books won’t be built in for release 1.** They can be typed in once and reused, or the import can come forward.
+**Monsters from those books won’t be built in for release 1.** They can be typed in once and reused, or imported from Improved Initiative.
 
 ### How the library works
 
@@ -370,6 +436,9 @@ As I read them, both licences allow a free public app. The Open Game License ask
 - The full text is always shown beside the numbers, so a mistake in the data can’t mislead you.
 - Every monster’s HP matches its hit dice. XP is missing for all but one, so it is looked up from the challenge rating.
 - Your own monsters use the same shape, with a short form: name, AC and HP are enough to start a fight.
+- **Import monsters** is beside **Make your own monster**. It takes either the file Improved Initiative exports, or the text of one monster from its editor. Both the newer exports and the older ones work, including monsters that are only in a saved encounter. Players are left out, and a repeat comes in once.
+- Attacks are read from their text, in the older wording and the 2024 one. What can’t be read for certain isn’t guessed: the page names those actions, and their text is there to read. “Slashing from nonmagical attacks” is written down and not counted, because it isn’t always so.
+- Encounters themselves, with who is in them, don’t come across. An imported monster never replaces one of the same name without a tick.
 - The 2024 encounter budgets come from the official rules document, for the difficulty estimate in release 2.
 
 ## Files, hosting and updates
@@ -378,15 +447,18 @@ Everything stays in the one GitHub repository you already have.
 
 | File | Job | Used by |
 | --- | --- | --- |
-| `courier.js` | Counting, keeping and confirming changes. No screen or network code; the trial’s version is six lines and passed the tests above | Both sides and tests |
-| `live.js` | The connection: keys, joining, reconnecting | Both sides |
+| `courier.js` | Counting, keeping and confirming changes. No screen or network code. It came from the trial, which passed the tests above, and now also checks everything it is given | Both sides and tests |
+| `post.js` | What a change means on each side: waiting, answered, pushed through, taken back, undone. No screen or network code either | Both sides and tests |
+| `live.js` | The connection: keys, joining, reconnecting. Also keeping the screen on | Both sides |
 | `party.js` | The session bar, prompts, and working out the live numbers | Player side |
 | `fight.js` | The rules of a fight, with no screen code | DM side and tests |
-| `dm.html`, `dm.js`, `dm.css` | The DM screens | DM side |
-| `monsters.js`, `monsters-2024.json` | Search, stat blocks, your own monsters | DM side |
+| `turns.js` | Whose turn it is, the turn order, End turn, the question for initiative, martial checks, and vibrating | Player side |
+| `dm.html`, `dm.js`, `dm.css` | The DM's page: the campaign, the party, and sending changes | DM side |
+| `battle.js`, `monsters-2024.json` | The fight on screen: setting up, attacks, stat blocks, your own monsters, martial checks | DM side |
+| `backup.js` | Making a backup file, and reading one | DM side and tests |
 | `relay/` | The Cloudflare service | Cloudflare only |
 
-Version 1.4 already changed damage, healing and saving in the existing files. Two small changes are left: the sheet holds its redraw while a finger is down, and the page’s security rule gains the relay’s address. The PDF’s own code does not change.
+Version 1.4 already changed damage, healing and saving in the existing files. Two small changes came with the live part: during a session the sheet holds its redraw while a finger is down, and the page’s security rule has the relay’s address. The PDF’s own code does not change.
 
 ### One app, one icon
 
@@ -404,7 +476,7 @@ Instead there is one app with **Run a game** in its menu. Each device opens on t
 
 **Trying unfinished work on real phones.** New work goes to a separate test address first, with its own relay and its own storage, on the same free Cloudflare plan. Your players’ app and characters aren’t touched. Work moves to the party’s app only after you’ve tried it.
 
-The live part also ships switched off, because fixes to the sheet may go out before it is ready. Until release 1 it only shows on a device that has unlocked it, by tapping the version line in Settings five times.
+Live games show on every device from version 1.5. Tapping the version line in Settings five times hides them on that device, and five more taps bring them back. Until someone joins a game or runs one, nothing is sent and the DM’s files are not downloaded. At an address without a relay they don’t show at all.
 
 ### The new name and the address
 
@@ -415,11 +487,11 @@ The app takes the name **Character Union Manager** around release 1. The web add
 
 ### The other two versions
 
-The Claude version and the single offline file keep getting every sheet improvement. They leave out the live part, because neither can connect to the relay.
+The Claude version and the single offline file leave out the live part, because neither can connect to the relay. The offline file keeps getting every sheet improvement. The Claude version stays at 1.4 until after 8 January, except for anything that could lose data, and then catches up.
 
 ## Testing
 
-The practice fight with your friends should find surprises about people, not bugs. So most of the testing happens before it.
+There is no practice fight with your friends (30 December), so the tests below carry more weight. What takes its place is in step 3 of the [build plan](build-plan.md).
 
 | Test | What it proves | Who |
 | --- | --- | --- |
@@ -433,13 +505,14 @@ The practice fight with your friends should find surprises about people, not bug
 | The checks that exist today | Sheets, notes, effects and export to the original PDF still work | Me |
 | iPhone and Android engines | Prompts, the join screen and the session bar at phone sizes | Me |
 | Your laptop and phone over mobile data | The real relay, a real network, a locked phone | You, about 10 minutes |
-| Practice fight: three rounds, at least four devices, one drops out | Release 1 is ready | You and three or more friends |
+| One fight at the test address with your Mac, a phone and a PC, one of them locked in the middle | Release 1 is ready | You, alone, about 30 minutes |
+| Everyone joins once from home, and gets 1 damage that you take back | That player’s device works | You and each player |
 
 Campaign tests use invented names, so nothing about your story ends up in the public repository.
 
 ## Build order
 
-Steps, scope and dates are in the [build plan](build-plan.md) and nowhere else. In short: the relay, then real phones, then the live party, then one change sent all the way to a real sheet and back. Turns, monsters and martial checks come after that. Each step is usable at the table by itself, so 8 January gets whatever is solid by then, with Improved Initiative doing the rest.
+Steps, scope and dates are in the [build plan](build-plan.md) and nowhere else. In short: the relay, then real phones, then the live party, then one change sent all the way to a real sheet and back. Turns, monsters and martial checks come after that. Each step is usable at the table by itself, so the first session gets whatever is solid by then, with Improved Initiative doing the rest.
 
 ## Decisions and what you need to do
 
@@ -448,11 +521,11 @@ Steps, scope and dates are in the [build plan](build-plan.md) and nowhere else. 
 | Question | Decision | What it means |
 | --- | --- | --- |
 | Use Cloudflare, in an account you own? | Yes | You make the account, and the relay deploys to it from GitHub |
-| Bring the Improved Initiative import into release 1? | Only if there’s time | It goes in if step 3 is finished by your phone test. Otherwise those monsters are typed in once |
+| Bring the Improved Initiative import into release 1? | Yes, you asked for it on 1 January 2027 | Your monsters come across in one go. Your encounters are built again here |
 | Let a second DM run a campaign on the same relay? | Yes | They get the host password from you. Their sessions share your free limits, which hold about six sessions a day |
 | Keep the current web address? | Yes, unless you say otherwise | Installed apps open that address |
 | One icon instead of two? | Yes | No separate DM icon. The brief now says the same |
-| QR code in release 2? | Yes | Players type a six-character code on 8 January |
+| QR code in release 2? | Yes | Players type a six-character code |
 
 You also went through the nine assumptions in the brief on 29 December. Eight stand as written. Players now see a rough word for how hurt an ally is, instead of the name alone.
 
@@ -461,7 +534,7 @@ You also went through the nine assumptions in the brief on 29 December. Eight st
 1. **Make a free Cloudflare account.** The free plan is enough. If it ever asks for a payment card, stop and tell me.
 2. **Connect it to GitHub.** In Cloudflare, create an application from GitHub and give it access to the `character-sheet` repository only. You do this twice, once for the party and once for the test address. The clicks are in step 1b of the [build plan](build-plan.md).
 3. **Set the host password** in Cloudflare’s settings for the relay. Let a password manager make it, 20 characters or more. Don’t send it to me; you type it on your laptop when you start a campaign or change laptops, and the app doesn’t keep it.
-4. **Line up the practice fight:** three or more friends with their devices, one evening from 4 to 6 January. Book it first; it is the tightest part of the plan.
+4. **Try one fight alone** at the test address on 2 January, then have each player join once from home before the session.
 5. **Ask your players** which device they’ll use, and whether their sheet opens in the app with HP and AC filled in.
 6. **Use Chrome or Edge on your Mac** for the DM side, not a Safari tab.
 
@@ -470,13 +543,13 @@ You also went through the nine assumptions in the brief on 29 December. Eight st
 | Risk | What reduces it |
 | --- | --- |
 | Ten days is short, with New Year in the middle | The date is fixed and the amount isn’t: each step works alone, and Improved Initiative does the rest |
-| Real phones behave differently from my tests | The phone test comes before the practice fight, and one device drops out on purpose during it |
+| Real phones behave differently from my tests | You try real devices alone before the release, and lock one on purpose. Every player’s device is tried from home before the session |
 | Changing how damage works breaks today’s sheet | Done and released as version 1.4, before anything live. 33 new checks pass on two real sheets, on desktop and phone |
 | Damage lands wrongly on someone’s sheet | The player sees every change, undo works in amounts, and the sheet keeps its own history |
-| Players find the prompts annoying | Watch for it in the practice fight. Prompts can be made shorter, or switched to apply by themselves with a notice |
+| Players find the prompts annoying | Watch for it in the first session. Prompts can be made shorter, or switched to apply by themselves with a notice |
 | Your laptop is the only home of the fight | A backup file before and after each session, the fight as plain text at any time, and a warning against Safari |
 | A live change damages a real character | A restore point is saved on the player’s device when the session starts |
-| The night starts with installing and joining | Players join from home once the practice fight has passed. Each sheet is checked for missing numbers as it joins |
+| The night starts with installing and joining | Players join from home once the release is out. Each sheet is checked for missing numbers as it joins |
 | Cloudflare changes its free plan | The relay only passes messages and stores nothing about the game, so it can move to another service |
 
 ## Sources

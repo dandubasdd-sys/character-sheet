@@ -5,7 +5,8 @@ const dmgTypes = (s) => DMG.map((t) => { const m = t[2].exec(s); return m ? { k:
 const MODTXT = /^\s*\+\s*(?:my\s+)?(?:spellcasting (?:ability )?(?:mod(?:ifier)?\b)?|spell(?: ability)? mod(?:ifier)?|ability mod(?:ifier)?|mod\b)/i;
 // text of the spell, its level, the level it is cast at, the spellcasting modifier and the character level
 function spellRolls(text, base, lvl, mod, cl) {
-  const t = String(text || "").replace(/\s+/g, " "), up = Math.max(0, lvl - base), steps = (n) => Math.floor(up / (Number(n) || 1)), out = [];
+  // "2d12 Necrotic (d8 if at full HP)", as in Toll the Dead: other dice, as many of them, for someone who has lost no hit points
+  let full = null; const t = String(text || "").replace(/\s+/g, " ").replace(/\(\s*(\d*)d(\d+)\b[^()]*\bfull (?:HP|hit points?)\s*\)/i, (_, n, d) => { full = [Number(n), Number(d)]; return ""; }).replace(/(\+\d+d\d+)\/\d*d\d+(?=\s+at CL)/i, "$1"), up = Math.max(0, lvl - base), steps = (n) => Math.floor(up / (Number(n) || 1)), out = [];
   let m = /(\d+)(?:\+(\d+)\/(\d*)SL)?\s+(?:(rays?|beams?(?:\(s\))?|darts?|bolts?|motes?|arrows?|meteors?|streaks?))\b/i.exec(t), count = m ? Number(m[1]) + (m[2] ? Number(m[2]) * steps(m[3]) : 0) : 1; const many = m && (count > 1 || m[2]) && /each|per|ray|dart|beam/i.test(t) ? m[4].replace(/\(s\)|s$/i, "").toLowerCase() : "";
   const re = /(^|[^\w.])([+-]?)(\d+)d(\d+)(?:\/(\d*)SL)?((?:\+\d+d\d+\/\d*SL|\+\d+d\d+(?![\d\/])|\+\d+\/\d*SL|\+\d+(?!d|\d|\/))*)/g;
   while ((m = re.exec(t))) {
@@ -28,6 +29,7 @@ function spellRolls(text, base, lvl, mod, cl) {
     if (ty.length && ty[0].i < 34) { r.t = ty[0].k; r.tn = ty[0].n; r.or = / or |\/|choice/i.test(near.slice(0, 46)) && ty.length > 1 ? ty.map((x) => x.n) : null; if (r.or) { r.t = ""; r.tn = ""; } } else if (!r.heal && !temp && !/dmg|damage/i.test(near)) { const o = out[out.length - 1]; if (o && o.t && /(and|&)\s*$/.test(pre)) r.t = o.t; else r.plain = true; }
     r.weapon = /(hit|atks?|attacks?|wea\w*)\s*$/i.test(pre) || m[2] === "+" && /(hit|atks?|attack)/i.test(pre); r.lab = r.heal ? "healing" : temp ? "temporary hit points" : r.or ? r.or.join(" or ").toLowerCase() : r.t || (r.pool ? "hit points of creatures" : r.plain ? "" : "damage"); out.push(r);
   }
+  const fi = full ? out.findIndex((r) => r.t) : -1; if (fi >= 0) { const r = out[fi]; r.alt = "hurt"; out.splice(fi + 1, 0, { ...r, alt: "full", n: full[0] || r.n, d: full[1], up: r.up.map(([n, d]) => [n, d === r.d ? full[1] : d]) }); }
   const ex = (r) => { const by = new Map([[r.d, r.n]]); r.up.forEach(([n, d]) => n && by.set(d, (by.get(d) || 0) + n)); return [...by].map(([d, n]) => n + "d" + d).join("+") + (r.c > 0 ? "+" + r.c : r.c < 0 ? String(r.c) : ""); };
-  return { rolls: out.slice(0, 4).map((r) => ({ e: ex(r), t: r.t, heal: r.heal, temp: r.temp, lab: r.lab, half: !r.heal && !r.temp && !r.plain })), atk: /\b(spell (attack|atk)|(ranged|rngd|melee) (spell )?(attack|atk)\b(?! action))/i.test(t) && /spell/i.test(t), half: /save (halves|half|1\/2)|(save|miss) halv|save:? ?half|half on (a )?save|save or half|S:\s?1\/2/i.test(t), count: many ? count : 1, many };
+  return { rolls: out.slice(0, 4).map((r) => ({ e: ex(r), t: r.t, heal: r.heal, temp: r.temp, lab: r.lab, ...(r.alt ? { alt: r.alt } : {}), half: !r.heal && !r.temp && !r.plain })), atk: /\b(spell (attack|atk)|(ranged|rngd|melee) (spell )?(attack|atk)\b(?! action))/i.test(t) && /spell/i.test(t), half: /save (halves|half|1\/2)|(save|miss) halv|save:? ?half|half on (a )?save|save or half|S:\s?1\/2/i.test(t), count: many ? count : 1, many };
 }

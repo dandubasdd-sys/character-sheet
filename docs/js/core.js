@@ -86,21 +86,21 @@ const Save = {
   t: 0, label: "", state: "saved",
   soon(label) { if (!S.id) return; this.label = label || this.label; this.show("saving"); clearTimeout(this.t); this.t = setTimeout(() => this.now(), 700); },
   show(s) { this.state = s; const e = $("#savestate"), cl = Cloud.status(), bad = s === "failed" || (Store.db === false && !cl); $("#bmore").classList.toggle("bad", bad || !!(cl && cl[1])); if (s === "saved") Pre.soon(); if (bad && this.told !== s) { this.told = s; toast(s === "failed" ? "Your last change was not saved here. Export the PDF to keep it." : "This browser does not keep files here. Export the PDF before you close the page."); } if (e) e.className = bad ? "bad" : cl ? cl[1] : ""; if (e) e.textContent = cl && !bad ? (s === "saving" ? "Saving…" : cl[0]) : s === "saving" ? "Saving…" : s === "failed" ? "Not saved. Export the PDF to keep your changes." : Store.db === false ? "Not kept after closing. Export the PDF." : "Saved in this browser"; },
-  // one save at a time, in order, so an older one can never land on top of a newer one
+  // one save at a time, in order, so an older one can never land on top of a newer one. Gives back true if everything up to this moment is saved
   now() { clearTimeout(this.t); return (this.line = (this.line || Promise.resolve()).then(() => this.write())); },
   async write() {
     if (!S.id || !S.ready) return; const id = S.id;
     try {
       const delta = await Eng.raw("delta"); if (id !== S.id) return; const x1 = JSON.parse(JSON.stringify(S.x)); await keepBig(id, delta); if (id !== S.id) return; // the sheet and what the app adds to it are taken at the same moment
       const sig = delta + JSON.stringify(x1), c = S.rec.c; if (S.sig === null) S.sig = c && c.rev && !S.back ? sig : ""; const same = sig === S.sig; S.sig = sig; S.back = false;
-      if (same) { this.show("saved"); Cloud.check(); return; } // nothing changed since it was last saved
+      if (same) { this.show("saved"); Cloud.check(); return true; } // nothing changed since it was last saved
       S.rec.delta = delta; S.rec.x = x1; S.rec.name = txt("PC Name") || "Unnamed character"; S.rec.sub = [txt("Race"), txt("Class and Levels")].filter(Boolean).join(", "); if (this.label !== "Opened") S.rec.t = Date.now(); if (c) c.n++; else S.rec.c = { rev: "", n: 1, p: 0 };
       await Store.put("chars", id, S.rec); Cloud.soon(id);
       const h = (await Store.get("snaps", id)) || [], last = h[h.length - 1], lab = this.label || "Edit";
       if (last && last.label === lab && Date.now() - last.t < 90000) { last.delta = delta; last.t = Date.now(); last.x = x1; } else h.push({ t: Date.now(), label: lab, delta, x: x1 });
-      while (h.length > 30) h.splice(1, 1);
-      await Store.put("snaps", id, h); this.show("saved");
-    } catch (e) { console.error(e); this.show("failed"); }
+      for (let i; h.length > 30 && (i = h.findIndex((s, i) => i && !s.keep)) > 0; ) h.splice(i, 1); // the oldest go first. keep: a point from the start of a session, which stays
+      await Store.put("snaps", id, h); this.show("saved"); return true;
+    } catch (e) { if (e && e.again) return false; console.error(e); if (id === S.id) S.sig = ""; this.show("failed"); return false; } // what was not saved is not to be taken for saved the next time
   }
 };
 // Very long values (imported source books) are kept once, not in every saved point.
@@ -118,7 +118,7 @@ async function openBytes(bytes, rec) {
   const kept = rec && Store.db ? await Store.get("bases", rec.id + "/read").catch(() => null) : null, fast = kept && kept.v === READ_V && kept.size === bytes.length; S.ready = false; let dump, scripts, R = null;
   if (fast) { dump = kept.dump; scripts = kept.scripts; S.parts = kept.parts; } else { R = await PdfIO.read(bytes, (s) => prog(0.02, s)); await new Promise((r) => setTimeout(r, 10)); S.parts = await PdfIO.parts(R); dump = JSON.stringify(R.dump); scripts = R.scripts; }
   prog(0.05, "Starting the rules engine");
-  const isNew = !rec; if (isNew) { rec = { id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: Date.now(), delta: "", images: {}, file: "" }; let x = null; try { x = JSON.parse(R.dump.info.TrackerState || "null"); } catch (e) {} if (x && x.notes) { rec.notes = Notes.unpack(x.notes); delete x.notes; } rec.x = x || newExtras(); }
+  const isNew = !rec; if (isNew) { rec = { id: "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: Date.now(), delta: "", images: {}, file: "" }; let x = null; try { x = JSON.parse(R.dump.info.TrackerState || "null"); } catch (e) {} if (x) delete x.live; if (x && x.notes) { rec.notes = Notes.unpack(x.notes); delete x.notes; } rec.x = x || newExtras(); }
   await Eng.start(); Eng.onprogress = (p, s) => prog(0.05 + p * 0.95, s);
   const r = await Eng.send({ t: "boot", acro: await asset("js/acro.js"), dump, scripts, delta: rec.delta ? await fullDelta(rec.id, rec.delta) : "" });
   Eng.onprogress = null; const all = JSON.parse(r.all); S.f = {}; all.fields.forEach((f) => { S.f[f.n] = f; }); S.pages = all.pages; S.tools = all.tools; S.errors = r.bad.concat(all.log || []);
@@ -135,7 +135,7 @@ async function openSaved(id, delta, x) {
 // the character as a PDF; a copy for a problem report leaves the session notes out
 async function makePdf(bare, step) {
   await Save.now(); const delta = JSON.parse(await fullDelta(S.id, S.rec.delta)), base = await Store.get("bases", S.id), notes = bare ? null : Notes.pack(); await new Promise((r) => setTimeout(r, 30));
-  const out = await PdfIO.write(new Uint8Array(base), delta, S.rec.images || {}, step || (() => {}), { TrackerState: JSON.stringify(Object.assign({}, S.x, notes ? { notes } : {})) });
+  const out = await PdfIO.write(new Uint8Array(base), delta, S.rec.images || {}, step || (() => {}), { TrackerState: JSON.stringify(Object.assign({}, S.x, { live: undefined }, notes ? { notes } : {})) });
   return { name: (txt("PC Name") || "Character").replace(/[^\p{L}\p{N} _.-]+/gu, "").trim().slice(0, 60) + " - Level " + (val("Character Level") || "0") + ".pdf", blob: new Blob([out], { type: "application/pdf" }) };
 }
 async function exportPdf() {

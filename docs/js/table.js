@@ -75,6 +75,10 @@ function condFx(c) {
 function condText(c) {
   const N = n24(); return { Blinded: "Fails checks that need sight. Attacks against you have advantage; yours have disadvantage.", Charmed: "Can't attack or target the charmer with harm. The charmer has advantage on social checks.", Deafened: "Fails checks that need hearing.", Frightened: "Disadvantage on checks and attacks while you can see the source. Can't willingly move closer to it.", Grappled: "Speed 0." + (N ? " Disadvantage on attacks against anyone but the grappler." : ""), Incapacitated: "No actions, bonus actions or reactions. Concentration ends." + (N ? " Can't speak. Disadvantage on initiative." : ""), Invisible: "Attacks against you have disadvantage; yours have advantage." + (N ? " Advantage on initiative." : ""), Paralyzed: "Incapacitated, speed 0, fails Strength and Dexterity saves. Hits from within 5 ft are critical.", Petrified: "Incapacitated, speed 0, resists all damage. Fails Strength and Dexterity saves. Immune to poison" + (N ? "ed." : " and disease."), Poisoned: "Disadvantage on attacks and ability checks.", Prone: "Crawl, or spend half your speed to stand. Disadvantage on attacks. Attacks from within 5 ft have advantage; others have disadvantage.", Restrained: "Speed 0. Disadvantage on attacks and Dexterity saves. Attacks against you have advantage.", Stunned: "Incapacitated, fails Strength and Dexterity saves. Attacks against you have advantage.", Unconscious: "Incapacitated and prone, speed 0, fails Strength and Dexterity saves. Hits from within 5 ft are critical." }[c];
 }
+const OUT = /Incapacitated|Paralyzed|Petrified|Stunned|Unconscious/;
+// sets or ends a condition; one that leaves you incapacitated ends concentration. Says what it changed, so that condBack can put it back
+function condSet(c, yes) { const i = S.x.cond.indexOf(c), was = i >= 0, fx = fxOn().filter((f) => f.mine); if (was === yes) return { c, yes, did: false }; if (yes) S.x.cond.push(c); else S.x.cond.splice(i, 1); return { c, yes, did: true, ...(yes && OUT.test(c) && S.x.conc ? { lost: endConc(true), fx } : {}) }; }
+function condBack(o) { if (o.did) { const i = S.x.cond.indexOf(o.c); if (o.yes && i >= 0) S.x.cond.splice(i, 1); else if (!o.yes && i < 0) S.x.cond.push(o.c); } concBack(o); }
 const CONDS = ["Blinded", "Charmed", "Deafened", "Frightened", "Grappled", "Incapacitated", "Invisible", "Paralyzed", "Petrified", "Poisoned", "Prone", "Restrained", "Stunned", "Unconscious"];
 function exhFx() { const e = S.x.exh; if (!e) return null; if (n24()) return { n: "Exhaustion " + e, atk: -2 * e, save: -2 * e, chk: -2 * e, spd: -5 * e }; return { n: "Exhaustion " + e, dis: ["chk"].concat(e > 2 ? ["atk", "save"] : []), spx: e > 4 ? 0 : e > 1 ? 0.5 : undefined }; }
 const exhText = () => (!S.x.exh ? "" : S.x.exh > 5 ? "Six levels of exhaustion are fatal." : n24() ? sgn(-2 * S.x.exh) + " to attacks, saves and checks; speed " + sgn(-5 * S.x.exh) + " ft." : ["Disadvantage on ability checks", "speed halved", "disadvantage on attacks and saves", "maximum hit points halved", "speed 0"].slice(0, S.x.exh).join("; ") + ".");
@@ -128,7 +132,10 @@ function defenses(type) { // {m: multiplier, why: [], ask: "text of a resistance
   if (res) { o.m = 0.5; o.ask = ""; } if (c[type] === "v") { o.v = 1; o.why.push("vulnerable"); } return o;
 }
 // one change to hit points, done inside the engine (hpStep in acro.js); gives back what it did, in amounts
-const hpRun = async (label, o) => { const r = await Eng.run(label, "hp", Object.assign({ c: "HP Current", t: "HP Temp", max: hpMax(), ds: 1 }, o)); return r && r.hp; };
+const hpHow = () => ({ c: "HP Current", t: "HP Temp", max: hpMax(), ds: 1 });
+const hpRun = async (label, o) => { const r = await Eng.run(label, "hp", Object.assign(hpHow(), o)); return r && r.hp; };
+// what each of these changes would do, one after another. Changes nothing
+const hpSee = async (l) => JSON.parse(await Eng.raw("hpTry", hpHow(), l));
 const hpBack = (r) => ({ hp: -r.hp, t0: r.t0, t1: r.t1, on: r.on, off: r.off, blank: r.blank });
 // what a hit comes to after defenses. parts: [{n, type, yes: a resistance with a condition applies}]. Asks nothing and changes nothing; ask lists what only the player knows
 function weigh(parts) {
@@ -139,26 +146,33 @@ function weigh(parts) {
 async function hurt(n, type) {
   const parts = [{ n, type }], id = S.id, nm = type ? (DMG.find((t) => t[0] === type) || ["", ""])[1].toLowerCase() + " " : ""; let w = weigh(parts);
   for (const [p, t] of w.ask) { const r = await Dlg.ask("Does your resistance apply?", "Your sheet lists: " + t, ["Yes, take half", "No, take all", "Cancel"], { cls: "narrow stackb" }); if (r.b === 2) return; p.yes = r.b === 0; } if (w.ask.length) w = weigh(parts);
-  const took = w.took, what = "Took " + took + " " + nm + "damage"; let r = took ? await hpRun(what, { hit: took }) : null, msg = what + (took !== n ? " instead of " + n + " (" + w.why.join(", ") + ")" : ""), lost = ""; if (took && !r) return;
+  const took = w.took, what = "Took " + took + " " + nm + "damage"; let r = took ? await hpRun(what, { hit: took }) : null, msg = what + (took !== n ? " instead of " + n + " (" + w.why.join(", ") + ")" : ""); if (took && !r) return;
   if (!r) return toast(msg + ".");
-  const conc = S.x.conc, fx = fxOn().filter((f) => f.mine), back = [hpBack(r)], acts = [["Undo", async () => {
-    if (S.id !== id) return; if (lost && !S.x.conc) { S.x.conc = lost; fx.forEach((f) => { if (!fxOn().some((x) => x.n === f.n)) fxOn().push(f); }); } while (back.length) await hpRun("Undid damage", { back: back.pop() });
-  }]];
+  const cc = hitConc(r, took), back = [hpBack(r)], acts = [["Undo", async () => { if (S.id !== id) return; concBack(cc); while (back.length) await hpRun("Undid damage", { back: back.pop() }); }]];
   if (r.none) acts[0] = ["Set maximum", () => ACT.hpmax()];
-  const died = (d) => (d ? " That is the third failed death save." : ""); msg += r.none ? ", but the sheet has no hit points to take it from." : r.h0 || !r.rest ? "." : r.dies || r.fail ? " at 0 hit points." : ".";
-  if (r.dies) msg += r.h0 ? " Down at 0, and the damage left over is as much as your maximum hit points, which kills outright." : " That is as much as your maximum hit points, which kills outright.";
-  else if (r.fail) { msg += " One failed death save." + died(r.dead); if (!r.dead) acts.unshift(["Critical hit", async () => { const c = await hpRun("Critical hit at 0 hit points", { fail: 1 }); if (!c) return; back.push(hpBack(c)); toast("A critical hit is two failed death saves." + died(c.dead), [acts[acts.length - 1]]); }]); }
-  else if (r.h0 && !r.h1) msg += " Down at 0 hit points.";
-  if (!r.h1 && !r.none && conc) { lost = endConc(true); msg += " Concentration on " + lost + " ends."; extras("Down at 0"); }
-  else if (conc && rule("conc")) { const dc = Math.min(n24() ? 30 : 1e9, Math.max(10, Math.floor(took / 2))); msg += " Concentration on " + conc + ": Con save" + concTxt() + ", DC " + dc + "."; acts.unshift(["Roll save", () => concSave(dc)]); }
+  msg += hitText(r); if (r.fail && !r.dies && !r.dead) acts.unshift(["Critical hit", async () => { const c = await hpRun("Critical hit at 0 hit points", { fail: 1 }); if (!c) return; back.push(hpBack(c)); toast("A critical hit is two failed death saves." + thirdFail(c.dead), [acts[acts.length - 1]]); }]);
+  if (cc.lost) { msg += " Concentration on " + cc.lost + " ends."; extras("Down at 0"); }
+  else if (cc.dc) { msg += " Concentration on " + cc.on + ": Con save" + concTxt() + ", DC " + cc.dc + "."; acts.unshift(["Roll save", () => concSave(cc.dc)]); }
   toast(msg, acts);
+}
+// What a hit does besides the numbers: at 0 hit points concentration ends, otherwise there may be a save to keep it. It asks nothing and waits for nothing, so it is saved together with the hit. concBack gives back what was lost
+function hitConc(r, took) { const c = S.x.conc, fx = fxOn().filter((f) => f.mine); if (!c) return {}; if (!r.h1 && !r.none) return { lost: endConc(true), fx }; return rule("conc") ? { on: c, dc: Math.min(n24() ? 30 : 1e9, Math.max(10, Math.floor(took / 2))) } : {}; }
+function concBack(c) { if (!c.lost || S.x.conc) return; S.x.conc = c.lost; (c.fx || []).forEach((f) => { if (!fxOn().some((x) => x.n === f.n)) fxOn().push(f); }); }
+const thirdFail = (d) => (d ? " That is the third failed death save." : "");
+// how the hit went, to follow "Took 12 damage"
+function hitText(r, crit) {
+  const o = r.none ? ", but the sheet has no hit points to take it from." : r.h0 || !r.rest ? "." : r.dies || r.fail ? " at 0 hit points." : "."; if (r.dies) return o + (r.h0 ? " Down at 0, and the damage left over is as much as your maximum hit points, which kills outright." : " That is as much as your maximum hit points, which kills outright.");
+  return o + (r.fail ? (crit ? " Two failed death saves, because it was a critical hit." : " One failed death save.") + thirdFail(r.dead) : r.h0 && !r.h1 ? " Down at 0 hit points." : "");
 }
 // what the save to keep concentration adds, when that differs from an ordinary Constitution save
 function concTxt() { const m = mods("save", "Con", { conc: 1 }), o = mods("save", "Con"); if (m.fail || (m.add.length === o.add.length && m.net === o.net)) return ""; return " " + dstr(fv([num("Con ST Mod")].concat(m.add.map((x) => x[1])).map((v) => (/^-/.test(String(v)) ? v : "+" + v)).join(""))) + (m.net > 0 ? " with advantage" : m.net < 0 ? " with disadvantage" : ""); }
-function concSave(dc) { const r = rollD20("save", "Con", txt("Con ST Mod"), "Concentration save", { conc: 1 }); if (!r) return; if (!dc) return toast("Rolled " + r.v + " to keep " + S.x.conc + ". You need 10, or half the damage if that is higher.", "Lost it", () => toast("Lost concentration on " + endConc() + ".")); if (r.v >= dc) toast("Kept concentration on " + S.x.conc + " (" + r.v + " against DC " + dc + ")."); else { const c = endConc(); toast("Lost concentration on " + c + " (" + r.v + " against DC " + dc + ")."); } }
+// true if it held, false if not, and nothing if it wasn't rolled or there is no DC to hold it against
+function concSave(dc) { const r = rollD20("save", "Con", txt("Con ST Mod"), "Concentration save", { conc: 1 }); if (!r) return; if (!dc) return toast("Rolled " + r.v + " to keep " + S.x.conc + ". You need 10, or half the damage if that is higher.", "Lost it", () => toast("Lost concentration on " + endConc() + ".")); if (r.v >= dc) { toast("Kept concentration on " + S.x.conc + " (" + r.v + " against DC " + dc + ")."); return true; } const c = endConc(); toast("Lost concentration on " + c + " (" + r.v + " against DC " + dc + ")."); return false; }
 async function heal(n) { const id = S.id, r = await hpRun("Healed " + n, { heal: n }); if (r) toast("Healed " + r.hp + ".", "Undo", () => { if (S.id === id) hpRun("Undid healing", { back: hpBack(r) }); }); }
 
 // ---------- dice ----------
+// whoever wants to know what is rolled with the sheet's own buttons: the Fight screen of a live game (deeds.js). Elsewhere nobody does
+const Heard = { on: () => false, hit() {}, dmg() {}, cast() {} };
 const Dice = { log: pref.get("rolls", []), mode: 0,
   // x: {dmg, crit, net: advantage from the rules, add: [[source, dice or number]]}
   roll(expr, label, x) {
@@ -188,7 +202,7 @@ async function useAmmo(i) {
 async function recoverAmmo(k) { const n = (S.x.spent || {})[k] || 0, a = ammoFor(k), b = Math.floor(n / 2); if (a && b) await setF(a.f, String(a.n + b)); delete S.x.spent[k]; extras("Recovered ammunition"); toast(b ? "Recovered " + b + " of " + n + " used." : "Nothing recovered: only 1 was used."); }
 async function attack(i, how) {
   const p = "Attack." + i + ".", nm = plain(txt(p + "Weapon") || txt(p + "Weapon Selection")), w = (K.work && K.work.atk[i - 1]) || {}; if (how !== "melee" && !(await useAmmo(i))) return;
-  const r = rollD20("atk", "", txt(p + "To Hit"), nm + (how === "thrown" ? " thrown" : " attack"), { ab: w.a || "", melee: how === "melee", w: 1, sp: (K.weap[i - 1] || {}).sp, pd: w.d }); if (r && r.hi) toast("Natural 20. Roll critical damage.", [["Roll critical", () => attackDmg(i, true, how)]]);
+  const r = rollD20("atk", "", txt(p + "To Hit"), nm + (how === "thrown" ? " thrown" : " attack"), { ab: w.a || "", melee: how === "melee", w: 1, sp: (K.weap[i - 1] || {}).sp, pd: w.d }); if (r) Heard.hit(i, r); if (r && r.hi) toast("Natural 20. Roll critical damage.", [["Roll critical", () => attackDmg(i, true, how)]]);
 }
-function attackDmg(i, crit, how) { const p = "Attack." + i + ".", nm = plain(txt(p + "Weapon") || txt(p + "Weapon Selection")), w = K.weap[i - 1] || {}, ab = K.work && K.work.atk[i - 1] ? K.work.atk[i - 1].a : ""; return Dice.roll(txt(p + "Damage"), nm + (crit ? " critical" : " damage"), { dmg: 1, crit, add: dmgAdds(w, ab) }); }
+function attackDmg(i, crit, how) { const p = "Attack." + i + ".", nm = plain(txt(p + "Weapon") || txt(p + "Weapon Selection")), w = K.weap[i - 1] || {}, ab = K.work && K.work.atk[i - 1] ? K.work.atk[i - 1].a : "", r = Dice.roll(txt(p + "Damage"), nm + (crit ? " critical" : " damage"), { dmg: 1, crit, add: dmgAdds(w, ab) }); if (r) Heard.dmg(i, r, !!crit); return r; }
 const dmgAdds = (w, ab) => { const o = []; fxOn().forEach((f) => { if (f.dmg && (!w.sp || f.any)) o.push([f.n, fv(f.dmg)]); if (f.rage && ab === "Str" && !w.sp) o.push([f.n, rageDmg()]); }); return o; };

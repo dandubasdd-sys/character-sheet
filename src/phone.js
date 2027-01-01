@@ -3,7 +3,7 @@
 const PHQ = matchMedia("(max-width:699px),(max-width:960px) and (max-height:480px)"); // the same condition as the phone rules in app.css
 const ICO = (p) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + p + "</svg>";
 const Ph = {
-  live: null, ys: {}, H: {},
+  live: null, ys: {}, H: {}, to: (v) => v, // to: where a button of the bottom bar leads. In a fight, Actions leads to the Fight screen (deeds.js)
   get on() { return PHQ.matches; },
   // a sheet from the bottom whose content is drawn again whenever the character changes
   sheet(key, title, fn, x) {
@@ -73,7 +73,7 @@ document.addEventListener("click", (e) => { if (!Pre.o) return; const b = e.targ
   const end = () => { if (!p) return; const q = p; p = null; q.g.style.transform = ""; if (Math.abs(q.k - 1) > 0.04) Sheet.zoomTo(q.z * q.k, q.x, q.y, q.m); }; document.addEventListener("touchend", end); document.addEventListener("touchcancel", end);
 })();
 document.addEventListener("DOMContentLoaded", () => {
-  $("#bbar").onclick = (e) => { const b = e.target.closest("button"); if (!b || !S.ready) return; if (b.id === "bdice") return $("#dbtn").click(); $("#dice").classList.remove("show"); if (b.id === "bmore") return ACT.more(); if (b.dataset.v === S.view) return scrollTo({ top: 0, behavior: "smooth" }); UI.go(b.dataset.v); };
+  $("#bbar").onclick = (e) => { const b = e.target.closest("button"); if (!b || !S.ready) return; if (b.id === "bdice") return $("#dbtn").click(); $("#dice").classList.remove("show"); if (b.id === "bmore") return ACT.more(); const v = Ph.to(b.dataset.v); if (v === S.view) return scrollTo({ top: 0, behavior: "smooth" }); UI.go(v); };
   PHQ.addEventListener("change", () => { Ph.shut(); if (S.ready) { UI.last = null; UI.go(S.view); } });
   Ph.size(); addEventListener("resize", () => Ph.size()); if (window.visualViewport) visualViewport.addEventListener("resize", () => Ph.size()); document.addEventListener("focusin", () => setTimeout(() => Ph.size(), 350));
 });

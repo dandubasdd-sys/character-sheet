@@ -1,7 +1,8 @@
 /* pwa.js: only in the installable version. Installing, offline use, updates from the site, and backup reminders. */
 "use strict";
 const Pwa = {
-  reg: null, had: false, mine: false, ask: null, wait: false, news: null, info: null, bar: "", kept: null, day: 864e5,
+  // hold: true while a live session is on. An update then waits, and never reloads the page
+  hold: () => false, reg: null, had: false, mine: false, ask: null, wait: false, news: null, info: null, bar: "", kept: null, day: 864e5,
   ios: /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
   in() { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; },
   async start() {
@@ -10,7 +11,7 @@ const Pwa = {
     if (!("serviceWorker" in navigator)) return; const sw = navigator.serviceWorker; this.had = !!sw.controller;
     sw.addEventListener("controllerchange", async () => {
       if (!this.had) { this.had = true; return this.draw(); }
-      if (S.ready) await Save.now(); if (this.mine || !($("dialog[open]") || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName))) return location.reload(); this.wait = "done"; this.show(); // another window took the update
+      if (S.ready) await Save.now(); if (!this.mine && this.hold()) { this.wait = "done"; return this.draw(); } if (this.mine || !($("dialog[open]") || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName))) return location.reload(); this.wait = "done"; this.show(); // another window took the update
     });
     this.reg = await sw.register("sw.js", { updateViaCache: "none" }); if (this.reg.waiting && sw.controller) this.ready(); if (this.reg.installing) this.watch(this.reg.installing);
     this.reg.addEventListener("updatefound", () => this.watch(this.reg.installing)); this.last = Date.now();
@@ -28,7 +29,7 @@ const Pwa = {
   due() { if (!S.ready || !S.rec || Pwa.snoozed("bk")) return false; const t = this.saved(S.id); return (S.rec.t || 0) > t + 6e4 && Date.now() - t > 14 * this.day; },
   snoozed(k) { return pref.get("later-" + k, 0) > Date.now(); }, later(k, d) { pref.set("later-" + k, Date.now() + d * this.day); },
   show() {
-    const u = this.wait ? "up" : S.ready && this.ios && !this.in() && !this.snoozed("ios") ? "ios" : this.due() ? "bk" : ""; this.bar = u === "up" && this.hush ? "" : u;
+    const u = this.wait && !this.hold() ? "up" : S.ready && this.ios && !this.in() && !this.snoozed("ios") ? "ios" : this.due() ? "bk" : ""; this.bar = u === "up" && this.hush ? "" : u;
     const n = this.news && this.news.notes && this.news.notes[0], b = (p, l, c) => '<button type="button" class="' + (c || "") + '" data-pwa="' + p + '">' + l + "</button>";
     const h = !this.bar ? "" : this.bar === "up" ? "<span><b>" + (this.wait === "done" ? "The app was updated in another window" : "Update ready") + "</b>" + (n ? "<small>" + esc(n.t) + "</small>" : "") + "</span>" + b("go", this.wait === "done" ? "Reload" : "Update now", "main") + b("hush", "Later") : this.bar === "ios" ? "<span><b>Install the app to keep your characters safe</b><small>Safari can clear a website's data if you do not visit for a week.</small></span>" + b("how", "Show me how", "main") + b("noios", "Later") : "<span><b>Time for a backup</b><small>This character has changed since its last PDF, and is saved only on this device.</small></span>" + b("export", "Export PDF", "main") + b("nobk", "Later");
     $$(".pbar").forEach((e) => { if (e.innerHTML !== h) e.innerHTML = h; e.hidden = !h; });
@@ -42,7 +43,7 @@ const Pwa = {
   async install() { if (!this.ask) return this.how(); const a = this.ask; this.ask = null; a.prompt(); await a.userChoice.catch(() => 0); this.draw(); },
   html() {
     const i = this.info, m = this.size(), b = (p, l, c) => '<button type="button" class="' + (c || "") + '" data-pwa="' + p + '">' + l + "</button>", t = S.ready ? this.saved(S.id) : 0;
-    return '<section class="card appc"><h3>This app</h3><p>' + (i ? "Version " + esc(i.v) + ", " + esc(i.date) + ". " : "") + (m === "in" ? "Installed, and it works offline." : this.had ? "It works offline on this device." : "Install it to open it from its own icon, even offline.") + " Characters stay on this device; export the PDF to back one up or move it." + (t ? " Last PDF of this character: " + esc(when(t)) + "." : "") + '</p><div class="btns">' + (m === "in" ? "" : b("install", "Install the app", "main")) + (this.wait ? b("go", "Update now", "main") : b("check", "Check for updates")) + "</div>" + (i && i.notes ? "<details><summary>What is new</summary>" + i.notes.slice(0, 5).map((n) => "<p><b>" + esc(n.v) + "</b> " + esc(n.t) + "</p>").join("") + "</details>" : "") + "</section>";
+    return '<section class="card appc"><h3>This app</h3><p>' + (i ? '<span data-pwa="ver">Version ' + esc(i.v) + ", " + esc(i.date) + ".</span> " : "") + (m === "in" ? "Installed, and it works offline." : this.had ? "It works offline on this device." : "Install it to open it from its own icon, even offline.") + " Characters stay on this device; export the PDF to back one up or move it." + (t ? " Last PDF of this character: " + esc(when(t)) + "." : "") + '</p><div class="btns">' + (m === "in" ? "" : b("install", "Install the app", "main")) + (!this.wait ? b("check", "Check for updates") : this.hold() ? "" : b("go", "Update now", "main")) + "</div>" + (this.wait && this.hold() ? '<p class="hint">An update is ready. It waits until the session is over.</p>' : "") + (i && i.notes ? "<details><summary>What is new</summary>" + i.notes.slice(0, 5).map((n) => "<p><b>" + esc(n.v) + "</b> " + esc(n.t) + "</p>").join("") + "</details>" : "") + "</section>";
   },
   draw() { const e = $("#appfoot"); if (e) e.innerHTML = this.html(); if (S.ready && S.view === "settings") UI.draw(); }
 };
@@ -55,7 +56,7 @@ const Pwa = {
 }; }
 { const f = UI.opened; UI.opened = function () { f.call(UI); setTimeout(() => { Pwa.show(); if (navigator.storage && navigator.storage.persist && (Pwa.in() || !/Firefox/.test(navigator.userAgent))) navigator.storage.persist().then((v) => { Pwa.kept = v; }).catch(() => {}); }, 1500); }; }
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); Pwa.ask = e; Pwa.draw(); }); addEventListener("appinstalled", () => { Pwa.ask = null; toast("Installed. Open it from its icon."); Pwa.draw(); });
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-pwa]"); if (!b) return; const k = b.dataset.pwa, P = Pwa; if (k === "go") P.go(); else if (k === "hush") { P.hush = true; P.show(); } else if (k === "how") P.how(); else if (k === "noios") { P.later("ios", 7); P.show(); } else if (k === "nobk") { P.later("bk", 7); P.show(); } else if (k === "export") exportPdf(); else if (k === "install") P.install(); else if (k === "check") P.check(); });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-pwa]"); if (!b) return; const k = b.dataset.pwa, P = Pwa; if (k === "go") P.go(); else if (k === "hush") { P.hush = true; P.show(); } else if (k === "how") P.how(); else if (k === "noios") { P.later("ios", 7); P.show(); } else if (k === "nobk") { P.later("bk", 7); P.show(); } else if (k === "export") exportPdf(); else if (k === "install") P.install(); else if (k === "check") P.check(); else if (k === "ver" && Live.tap()) { toast(Live.on() ? "Live games are showing on this device." : "Live games are hidden on this device."); Party.look(); Party.start(); P.draw(); } });
 document.addEventListener("DOMContentLoaded", () => {
   const bar = () => { const d = document.createElement("div"); d.className = "pbar"; d.setAttribute("role", "status"); d.hidden = true; return d; }; $("#main").prepend(bar()); $("#start .low").prepend(bar()); const f = document.createElement("div"); f.id = "appfoot"; $("#start .low").append(f); Pwa.draw(); Pwa.start().catch((e) => console.warn("app", e));
 });
