@@ -182,7 +182,7 @@ Version 1.4 split that code in two: one part works out what a hit comes to, and 
 | Damage at 0 HP | One failed death save, or two from a critical hit. Death if the damage is as high as their maximum HP | Done in version 1.4 |
 | Healing | Up to the maximum, and clears death saves | Temporary HP from you |
 | Condition or effect | The conditions list and the effects that exist now | Who caused it, and when it ends |
-| Roll initiative, or a check | A prompt for the die; the app adds the bonus from the sheet | The prompt |
+| Roll initiative, a check or a save | A prompt for the die, or for the total; the app adds the bonus from the sheet. A save that fails by itself, as when Paralyzed, says why | The prompt |
 | Undo | Gives the amounts back | Done in version 1.4 |
 
 ### When the sheet is busy
@@ -202,11 +202,24 @@ Version 1.4 also changed saving. Saves run strictly one after another, and each 
 
 ### The session bar
 
-While a session is running, one bar sits under the character’s numbers. It shows whose turn it is, and opens the turn order, **Martial check** and **End turn**. Outside a session it isn’t there, and the app is the same as today.
+While a session is running, one bar sits under the character’s numbers. It shows whose turn it is, and opens the **Fight** screen, the turn order, **Martial check** and **End turn**. Outside a session it isn’t there, and the app is the same as today.
 
 The bar is drawn separately from the sheet. The sheet also waits to redraw while a finger is down, so a live update can’t swallow a tap.
 
 If an app update arrives during a session, it waits until the session ends. Today the app can reload by itself when another window takes an update.
+
+### The Fight screen
+
+Added on 1 January 2027, at the owner’s request. One screen with everything a player needs on their turn: who it is for, attacks, spells, bonus actions, reactions, features with limited uses, hit points, and **End turn** always in reach. It shows the sheet’s own cards, so a roll there is the same roll as anywhere else. Nobody has to use it: saying it aloud still works, and the DM can enter it (see “What players do”).
+
+1. Tap who it is for. That stays for the next attack. If only one enemy is left, no tap is needed.
+2. Roll in the app, or roll real dice and use **Type in what you rolled**.
+3. **Send to DM.** It waits for the DM, and the screen says whether it was used.
+
+- Healing or temporary HP for yourself goes straight onto your own sheet. For anyone else it goes to the DM first.
+- Questions from the DM open over this screen, and never on top of an amount that is being typed.
+- **Spells with two amounts.** Toll the Dead does a d8 to someone unhurt and a d12 to someone who has lost hit points. The player can’t know which, so both are rolled and sent, and the DM’s page picks the right one for each target. The sheets write it as “(d8 if at full HP)”; the number of dice is the same for both. Other wordings are not recognised yet, and are rolled as they always were.
+- The record of recent taps, which goes into a problem report, says only “in the fight” here, so no name gets into it.
 
 ### Keeping the screen on
 
@@ -233,6 +246,8 @@ Players’ sheets are the exception, because they aren’t part of that record. 
 | Damage or heal a player | Sends a change, shows it as waiting, and records the player’s answer |
 | Add, remove, hide or move someone | Changes the order; the turn stays with whoever has it |
 | Martial check | Shows you the total beside the real HP; your wording goes to that player only |
+| Ask for a check or a save | Asks one player, several or everyone; shows who passed |
+| What a player did | Waits for you, then hurts or heals whoever it was for, in one step |
 
 The fight is saved to your laptop after every action. If the page reloads or the laptop sleeps, it opens on the same turn.
 
@@ -284,6 +299,27 @@ An ally’s word is worked out on your laptop: Unhurt, Hurt, Bloodied at half HP
 4. Your answer goes to that one device, and the relay keeps no copy.
 
 A check never touches a sheet. Like the question for initiative, it is in no list and not in “While you were away”. Each player can have one open. Asking again replaces it in the same place, and what you had started to type stays. If you have scrolled down, the bar at the top says that a check waits. The answer never pushes aside a hit the player is working out. A check on something hidden, gone or in another fight gets the same “no answer” as one on nothing at all, so it can’t be used to look for hidden monsters. Checks are kept beside the fight and not in the copies for Undo, so an answered one doesn’t come back.
+
+### Asking players to roll
+
+- **Initiative, at any time.** Someone who joins late has a button in the turn order: **Add Wren to the fight**. It puts them in and asks for their initiative in one press. Someone who closed the question, or has a number already, can be asked again. The old number counts until the new one comes.
+- **Ask for a check** covers the 18 skills, the six saves and the six plain ability checks, for one player, several or everyone. A DC is optional. It never leaves the DM’s page, so the player only hears what to roll.
+- Answers arrive as totals, and the page marks who passes. Anyone can be asked again, and an open question can be taken back. It is there again after a reload on either side.
+- These questions are kept beside the fight, like martial checks. Undo neither loses an answer nor brings a question back.
+
+### What players do
+
+A player’s message says who, how much, and with what. It changes nothing by itself. The DM’s page shows it against the real numbers: whether the roll beats the Armor Class, what resistances leave, and which of two amounts applies. Each target gets **All**, **Half** or **None**, and for a save the page can roll for the monsters. **Deal it** is one step, so one Undo takes all of it back.
+
+- A player can only mean someone they can see. Something hidden gets the same answer as something that isn’t there.
+- A player can have a handful waiting. More than that is refused, so a broken device can’t fill the screen. A refusal is sent by itself. Until 1 January 2027 each one sent everything that device hadn’t confirmed all over again, and a device that confirmed nothing could get the DM’s page closed by the relay for half a minute.
+- Healing another player still ends as a question on that player’s own sheet.
+
+**When they say it aloud instead,** the panel **What Wren does** is at the top on that player’s turn: tick who it is for, type the amount, press Enter. Their attacks are buttons that fill in the damage type. What was ticked stays for the next attack. The same panel is there, folded, for anyone out of turn.
+
+### Where damage comes from
+
+Whoever’s turn it is stands first and is chosen already. Beside it are buttons for everyone else (someone hidden is only ever **Something**), **A spell effect**, **The environment**, and whatever was typed earlier in this fight. A choice counts for one hit and then goes back, so a reaction or a wall of fire in the middle of a monster’s turn doesn’t stay on the next hit.
 
 ### Fights set up ahead
 
@@ -372,11 +408,11 @@ The app takes the monsters straight from the official rules document, and compar
 | Creature Codex | 356 | Open Game License 1.0a | Release 2 |
 | Tome of Beasts 1, 2 and 3 | 391, 383 and 397 | Open Game License 1.0a | Release 2 |
 | Monsters you type in | Any | Stay on your laptop | Release 1 |
-| Improved Initiative export | Whatever is in your file | Stay on your laptop | Release 2, or sooner (see Decisions) |
+| Improved Initiative export | Whatever is in your file | Stay on your laptop | Release 1 |
 
 As I read them, both licences allow a free public app. The Open Game License asks for more: its full text, and each book’s own credits page, must be included. That is why those books wait for release 2. I’m not a lawyer, and nothing from a book without an open licence goes in.
 
-**Monsters from those books won’t be built in for release 1.** They can be typed in once and reused, or the import can come forward.
+**Monsters from those books won’t be built in for release 1.** They can be typed in once and reused, or imported from Improved Initiative.
 
 ### How the library works
 
@@ -386,6 +422,9 @@ As I read them, both licences allow a free public app. The Open Game License ask
 - The full text is always shown beside the numbers, so a mistake in the data can’t mislead you.
 - Every monster’s HP matches its hit dice. XP is missing for all but one, so it is looked up from the challenge rating.
 - Your own monsters use the same shape, with a short form: name, AC and HP are enough to start a fight.
+- **Import monsters** is beside **Make your own monster**. It takes either the file Improved Initiative exports, or the text of one monster from its editor. Both the newer exports and the older ones work, including monsters that are only in a saved encounter. Players are left out, and a repeat comes in once.
+- Attacks are read from their text, in the older wording and the 2024 one. What can’t be read for certain isn’t guessed: the page names those actions, and their text is there to read. “Slashing from nonmagical attacks” is written down and not counted, because it isn’t always so.
+- Encounters themselves, with who is in them, don’t come across. An imported monster never replaces one of the same name without a tick.
 - The 2024 encounter budgets come from the official rules document, for the difficulty estimate in release 2.
 
 ## Files, hosting and updates
@@ -468,7 +507,7 @@ Steps, scope and dates are in the [build plan](build-plan.md) and nowhere else. 
 | Question | Decision | What it means |
 | --- | --- | --- |
 | Use Cloudflare, in an account you own? | Yes | You make the account, and the relay deploys to it from GitHub |
-| Bring the Improved Initiative import into release 1? | Only if there’s time | It goes in if step 3 is finished by your phone test. Otherwise those monsters are typed in once |
+| Bring the Improved Initiative import into release 1? | Yes, you asked for it on 1 January 2027 | Your monsters come across in one go. Your encounters are built again here |
 | Let a second DM run a campaign on the same relay? | Yes | They get the host password from you. Their sessions share your free limits, which hold about six sessions a day |
 | Keep the current web address? | Yes, unless you say otherwise | Installed apps open that address |
 | One icon instead of two? | Yes | No separate DM icon. The brief now says the same |

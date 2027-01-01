@@ -86,7 +86,7 @@ function stdActs(k) { const l = stdOf(k), cur = l.find((x) => FE.act["std:" + k]
 const FEQ = (k) => " CurrentUpdates.types = CurrentUpdates.types.filter(function (x) { return !/^(" + (k === "extra" ? "skills|" : "") + "spells|testclassspellcasting|notes)$/.test(x); }); delete CurrentUpdates.notesChanges;";
 const feFind = (id) => feItems().flatMap((s) => s.it).find((f) => f.id === id), feSet = (f, k, x, add, l) => exec(l, "ClassFeatureOptions(" + JSON.stringify([f.c.k, f.p, k, x, add]) + ");" + FEQ(x)).then(() => { FE.stale = true; UI.last = null; UI.draw(); });
 Object.assign(ACT, {
-  actopen: (d) => { if (FE.act[d.id]) delete FE.act[d.id]; else { FE.act[d.id] = true; if (!(SP.db && SP.id === S.id)) spellDB().then(() => { if (S.view === "play") UI.draw(); }).catch((e) => console.warn(e)); } UI.draw(); },
+  actopen: (d) => { if (FE.act[d.id]) delete FE.act[d.id]; else { FE.act[d.id] = true; if (!(SP.db && SP.id === S.id)) spellDB().then(() => { if (S.view === "play" || S.view === "fight") UI.draw(); }).catch((e) => console.warn(e)); } UI.draw(); },
   actstd: (d) => { const k = "std:" + d.k; FE.act[k] = FE.act[k] === d.v ? "" : d.v; UI.draw(); },
   feopen: (d) => { if (FE.open[d.id]) delete FE.open[d.id]; else FE.open[d.id] = true; UI.draw(); }, feshow: (d) => { FE.show = d.v; UI.draw(); },
   ferec: (d) => setF("Limited Feature Recovery " + d.i, "long rest").then(() => toast("It now comes back on a long rest.")),

@@ -2,7 +2,7 @@
    The rule that keeps a sheet right: the hit points and the note that change 41 is done are saved in the same write, and only after that does the answer go out. If the app is closed before that write, the change is still waiting; if it is closed after it, the note is there and only the answer is left to send. */
 "use strict";
 const Post = {
-  KEEP: 40, LIST: 30, ORDERS: ["push", "undo"], ASIDE: ["init", "say"], FIGHT: ["rolled", "endturn", "check"], // ASIDE: what the DM sends that never touches the sheet
+  KEEP: 40, LIST: 30, ORDERS: ["push", "undo"], ASIDE: ["init", "roll", "say"], FIGHT: ["rolled", "endturn", "check", "made", "deed"], // ASIDE: what the DM sends that never touches the sheet
   // KEEP: notes in a sheet of what it has taken. LIST: changes the DM's side remembers for one player. Fewer, so that whatever is still listed can be taken back
   // ---------- the DM's side ----------
   // One record for each player, r: {c: the courier's record, l: [{id, b: what was sent, t: when, a: the answer, z: what became of it if it was undone, p, u: the DM has asked to push it through or take it back, ask: the player asks for that, lost: see moved}]}. These change the record they are given; whoever calls them saves it before anything is sent
@@ -37,8 +37,8 @@ class Taker {
   queue(f) { const p = this.line.then(f); this.line = p.catch((e) => { this.h.oops(e); }); return p.catch(() => false); }
   get inbox() { const l = this.h.link(); return l && l.q ? l.q.inbox : []; } // what has arrived and isn't dealt with, oldest first
   get waits() { const D = this.h.done(); return D ? this.inbox.filter((i) => !Post.ORDERS.includes(i.b.t) && !Post.ASIDE.includes(i.b.t) && !D.some((n) => n.id === i.id)) : []; } // waiting for the player. One that is in the sheet already only waits for its save
-  get asks() { return this.inbox.filter((i) => i.b.t === "init"); } // the DM asks for initiative. That never touches the sheet
-  get says() { return this.inbox.filter((i) => i.b.t === "say"); } // the answer to a martial check
+  get asks() { return this.inbox.filter((i) => i.b.t === "init" || i.b.t === "roll"); } // the DM asks for initiative, or for a check or a save. That never touches the sheet
+  get says() { return this.inbox.filter((i) => i.b.t === "say"); } // the answer to a martial check, or that something the player did couldn't be used
   // a message from the DM: "do" is a change, "ok" confirms what was sent from here
   arrive(m) {
     return this.queue(async () => {
@@ -61,8 +61,8 @@ class Taker {
     if (this.asks.some((x) => x.id === i.b.re)) return this.clear([i.id, i.b.re]); const D = this.h.done(), w = this.waits.find((x) => x.id === i.b.re), n = D && D.find((x) => x.id === i.b.re); if (!D) return false;
     if (i.b.t === "push") return (!w || (await this.apply(w, { k: "push" }))) && this.clear([i.id]); if (w) return this.clear([i.id, w.id], { t: "took", re: w.id, how: "drop" }); if (n && n.st && !(await this.undo(n, "back"))) return false; return this.clear([i.id], n ? null : { t: "took", re: i.b.re, how: "gone" });
   }
-  // off the waiting list, with an answer if there is one to give
-  async clear(ids, b) { let full = false; const l = await this.h.edit((l) => { if (b && !Courier.put(l.q, "dm", b)) { full = true; return false; } if (b && b.how === "gone") delete l.told[b.re]; /* it may come back with a newer copy from History, and then the DM hears of it again */ l.q.inbox = l.q.inbox.filter((x) => !ids.includes(x.id)); }); if (!l || full) return false; this.post(); return true; }
+  // off the waiting list, with an answer if there is one to give. Gives back the name of that answer, which is how the DM's side speaks of it
+  async clear(ids, b) { let full = false, id = ""; const l = await this.h.edit((l) => { const n = b ? Courier.put(l.q, "dm", b) : 0; if (b && !n) { full = true; return false; } if (n) id = l.q.e + "-" + n; if (b && b.how === "gone") delete l.told[b.re]; /* it may come back with a newer copy from History, and then the DM hears of it again */ l.q.inbox = l.q.inbox.filter((x) => !ids.includes(x.id)); }); if (!l || full) return false; this.post(); return id || true; }
   async undo(n, how) { if (!(await this.h.first())) return false; await this.h.back(n, (a) => { n.st = 0; n.a = { how, ...a }; }); return !n.st && (await this.h.save()) && this.tell(n); }
   // the player takes back their own answer, or asks the DM to undo something
   own(id) { return this.queue(async () => { if (!(await this.h.edit(() => false)) || !(await this.settle())) return false; const n = this.h.done().find((x) => x.id === id), y = !!n && !!n.st && (await this.undo(n, "own")); this.h.shown(); return y; }); }

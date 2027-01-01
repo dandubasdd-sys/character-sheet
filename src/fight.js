@@ -1,13 +1,13 @@
 /* fight.js: only on the DM's page. The rules of a fight: who acts when, what damage does to a monster, what is hidden, and what players may know. No screen, no network, no clock and no dice: whoever calls it hands over ids and rolls.
    Every action takes a fight and gives back the next one, or null if there is nothing to do. The one it was given is never changed.
-   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, later: it is kept for another night, and kept: it was once, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, checks: the martial checks that wait for the DM: [{id: the message, seat, on: the monster, m: its name as the player saw it, d: the die, pb}], n: how many steps, past: the last ones, for Undo: {n, w: what it did, in words, s: the fight before it, to: what it sent to players' sheets, seat → {id: the change, w: in words}}}
+   A fight, f:  {id, camp, name, t: when it was made, st: "set" (being set up), "on" or "over", round, turn: the id of whoever is acting, how: how monsters roll, later: it is kept for another night, and kept: it was once, list: everyone, in order, nos, lets: the numbers and letters given out, blocks: the stat blocks of the monsters in it, by name, so it needs no other file, checks: the martial checks that wait for the DM: [{id: the message, seat, on: the monster, m: its name as the player saw it, d: the die, pb}], rolls: the checks and saves the DM asked for, and acts: what players say they did: see below, n: how many steps, past: the last ones, for Undo: {n, w: what it did, in words, s: the fight before it, to: what it sent to players' sheets, seat → {id: the change, w: in words}}}
    Everyone in it, x:  {id, k: "p" a player with a sheet, "s" a simple entry, "m" a monster, "a" an ally; name, no: its number, let: its letter while it is hidden, hid, ini, bon, dex, acted: the last round it had a turn in, late: the round it came in the middle of, until it has a number, ask: the question for a player's initiative}
      players: seat, and nothing else, because their numbers live on their sheet. The others: hp, max, temp, ac, cond, note, def: {r, i, v} (resists, immune, vulnerable), b: which stat block, out: players know it is down, word: the DM's own word for an ally, of: the seat of the player it stands in for */
 "use strict";
 const Fight = {
-  PAST: 100, MOST: 60, CORE: ["st", "round", "turn", "list", "nos", "lets"],
+  PAST: 100, MOST: 60, ROLLS: 8, DEEDS: 8, CORE: ["st", "round", "turn", "list", "nos", "lets"],
   fresh: (o) => ({ id: o.id, camp: o.camp, name: o.name || "Fight", t: o.t, st: "set", round: 0, turn: "", how: o.how || "type", list: [], nos: {}, lets: {}, blocks: {}, n: 0, past: [] }),
-  sound: (f) => !!f && typeof f === "object" && typeof f.id === "string" && ["set", "on", "over"].includes(f.st) && Number.isInteger(f.round) && typeof f.turn === "string" && Array.isArray(f.list) && f.list.every((x) => x && typeof x.id === "string" && typeof x.name === "string" && ["p", "s", "m", "a"].includes(x.k)) && (f.checks === undefined || (Array.isArray(f.checks) && f.checks.every((c) => c && typeof c.id === "string" && typeof c.on === "string"))) && !!f.nos && !!f.lets && !!f.blocks && Array.isArray(f.past) && f.past.every((p) => p && typeof p.s === "string"),
+  sound: (f) => !!f && typeof f === "object" && typeof f.id === "string" && ["set", "on", "over"].includes(f.st) && Number.isInteger(f.round) && typeof f.turn === "string" && Array.isArray(f.list) && f.list.every((x) => x && typeof x.id === "string" && typeof x.name === "string" && ["p", "s", "m", "a"].includes(x.k)) && (f.checks === undefined || (Array.isArray(f.checks) && f.checks.every((c) => c && typeof c.id === "string" && typeof c.on === "string"))) && (f.rolls === undefined || (Array.isArray(f.rolls) && f.rolls.every((r) => r && typeof r.id === "string" && typeof r.k === "string" && Array.isArray(r.l) && r.l.every((e) => e && typeof e.seat === "string")))) && (f.acts === undefined || (Array.isArray(f.acts) && f.acts.every((a) => a && typeof a.id === "string" && typeof a.seat === "string" && Array.isArray(a.on) && Array.isArray(a.m) && (a.k === "hit" ? Array.isArray(a.parts) && (!a.full || Array.isArray(a.full)) : Number.isInteger(a.n))))) && !!f.nos && !!f.lets && !!f.blocks && Array.isArray(f.past) && f.past.every((p) => p && typeof p.s === "string"),
   core(f) { return Object.fromEntries(this.CORE.map((k) => [k, f[k]])); },
   now: (f) => (f && f.list.find((x) => x.id === f.turn)) || null, party: (x) => x.k === "p" || x.k === "s",
 
@@ -61,7 +61,8 @@ const Fight = {
     // everything's initiative at once, while the fight is set up. l: id → number
     rolls(f, a) { let k = 0; for (const x of f.list) if (Number.isInteger(a.l[x.id])) { x.ini = a.l[x.id]; delete x.ask; k++; } return k ? "Initiative rolled" : ""; },
     move(f, a) { const i = f.list.findIndex((y) => y.id === a.id), j = i + a.d; if (i < 0 || j < 0 || j >= f.list.length) return ""; const [x] = f.list.splice(i, 1); f.list.splice(j, 0, x); return Fight.label(f, x) + " moved " + (a.d < 0 ? "up" : "down"); },
-    hurt(f, a) { const w = []; for (const x of f.list) { if (x.k === "p" || !a.ids.includes(x.id)) continue; const { took } = Fight.sum(x, a.parts, a), t = Math.min(x.temp || 0, took); if (!took) continue; x.temp = (x.temp || 0) - t; x.hp = Math.max(0, x.hp - (took - t)); w.push(took + " to " + Fight.label(f, x)); } return w.join(", "); },
+    // each: id → {parts, half}, when it isn't the same for everyone
+    hurt(f, a) { const w = []; for (const x of f.list) { if (x.k === "p" || !a.ids.includes(x.id)) continue; const e = (a.each && a.each[x.id]) || a, { took } = Fight.sum(x, e.parts || a.parts, { half: e.half, raw: a.raw }), t = Math.min(x.temp || 0, took); if (!took) continue; x.temp = (x.temp || 0) - t; x.hp = Math.max(0, x.hp - (took - t)); w.push(took + " to " + Fight.label(f, x)); } return w.join(", "); },
     heal(f, a) { const w = []; for (const x of f.list) { if (x.k === "p" || !a.ids.includes(x.id)) continue; const h = Math.min(x.max, x.hp + a.n) - x.hp; if (h <= 0) continue; x.hp += h; Fight.up(f, x); w.push(h + " healed for " + Fight.label(f, x)); } return w.join(", "); },
     temp(f, a) { const w = []; for (const x of f.list) { if (x.k === "p" || !a.ids.includes(x.id) || a.n <= (x.temp || 0)) continue; x.temp = a.n; w.push(Fight.label(f, x)); } return w.length ? a.n + " temporary for " + w.join(", ") : ""; },
     cond(f, a) { const w = []; for (const x of f.list) { if (x.k === "p" || !a.ids.includes(x.id) || x.cond.includes(a.c) === !!a.on) continue; x.cond = a.on ? x.cond.concat(a.c) : x.cond.filter((c) => c !== a.c); w.push(Fight.label(f, x)); } return w.length ? a.c + (a.on ? " on " : " off ") + w.join(", ") : ""; },
@@ -72,7 +73,7 @@ const Fight = {
       const x = f.list.find((y) => y.id === a.id); if (!x) return ""; const was = JSON.stringify(x), w = Fight.label(f, x); if (a.name && a.name !== x.name) { x.name = a.name; if (!Fight.party(x)) { delete x.no; delete x.let; Fight.give(f, x); } } if (x.k !== "p") { if (Number.isInteger(a.max) && a.max > 0) x.max = a.max; if (Number.isInteger(a.hp)) x.hp = Math.max(0, a.hp); x.hp = Math.min(x.hp, x.max); if (Number.isInteger(a.temp)) x.temp = Math.max(0, a.temp); if (a.ac !== undefined) x.ac = a.ac; Fight.up(f, x); }
       for (const k of ["note", "word"]) if (a[k] !== undefined) { if (a[k]) x[k] = a[k]; else delete x[k]; } return JSON.stringify(x) === was ? "" : w + " changed"; },
     name(f, a) { if (!a.name || a.name === f.name) return ""; f.name = a.name; return "Name changed"; },
-    over(f) { if (f.st === "over") return ""; f.st = "over"; delete f.checks; for (const x of f.list) delete x.ask; return "The fight is over"; }, again(f) { if (f.st !== "over") return ""; f.st = f.round ? "on" : "set"; return "The fight goes on"; }
+    over(f) { if (f.st === "over") return ""; f.st = "over"; delete f.checks; delete f.rolls; delete f.acts; for (const x of f.list) delete x.ask; return "The fight is over"; }, again(f) { if (f.st !== "over") return ""; f.st = f.round ? "on" : "set"; return "The fight goes on"; }
   },
   // While a fight is being set up there is nothing to undo: everything can simply be changed. From the start on, each step keeps the fight as it was before it
   act(f, a) {
@@ -89,9 +90,10 @@ const Fight = {
 
   // ---------- what comes from players ----------
   // The question for a player's initiative went out. l: id → the name of that change
-  asked(f, l) { const put = (c) => ({ ...c, list: c.list.map((x) => (l[x.id] && (x.ini === undefined || c === f) ? { ...x, ask: l[x.id] } : x)) }); return { ...put(f), past: f.past.map((p) => ({ ...p, s: JSON.stringify(put(JSON.parse(p.s))) })) }; },
+  // Someone who has a number already can be asked for a new one. Then the question is in every copy too, so that going back doesn't take it away from them
+  asked(f, l) { const has = new Set(f.list.filter((x) => x.ini !== undefined).map((x) => x.id)), put = (c) => ({ ...c, list: c.list.map((x) => (l[x.id] && (x.ini === undefined || c === f || has.has(x.id)) ? { ...x, ask: l[x.id] } : x)) }); return { ...put(f), past: f.past.map((p) => ({ ...p, s: JSON.stringify(put(JSON.parse(p.s))) })) }; },
   // The questions that are open: name of the change → who was asked
-  asks: (f) => new Map((f ? f.list : []).filter((x) => x.ask).map((x) => [x.ask, x])),
+  asks: (f) => new Map((f ? f.list.concat((f.rolls || []).flatMap((r) => r.l)) : []).filter((x) => x.ask).map((x) => [x.ask, x])),
   // an older copy came back with a question that has been taken back since. It isn't open any more
   shut(f, open) { return { ...f, list: f.list.map((x) => { if (!x.ask || open.has(x.ask)) return x; const { ask, ...y } = x; return y; }) }; },
   // The answer. It isn't a step: it goes into every copy that Undo keeps, so taking back an earlier hit doesn't lose it. The question does too
@@ -108,6 +110,28 @@ const Fight = {
   // in the same place in the list, so nothing moves on the DM's screen
   swap(l, c) { const i = l.findIndex((x) => x.seat === c.seat); return i < 0 ? l.concat(c) : l.map((x, j) => (j === i ? c : x)); },
   answered(f, id) { const l = f.checks || []; return l.some((c) => c.id === id) ? { ...f, n: f.n + 1, checks: l.filter((c) => c.id !== id) } : null; },
+
+  // ---------- checks and saves the DM asks for ----------
+  // r: {id, k: what to roll, as in Live.ROLLS, dc: what it has to beat, which stays on this page, l: [{seat, and one of: ask, the question while it is open; n, their total; fail, it fails without a roll}]}. Kept beside the fight, where Undo doesn't reach. The oldest goes when there are too many
+  want(f, r) { return f && f.st === "on" && r.l.length ? { ...f, n: f.n + 1, rolls: (f.rolls || []).concat(r).slice(-this.ROLLS) } : null; },
+  // got: seat → the name of the question that went out
+  wanted(f, id, got) { return { ...f, rolls: (f.rolls || []).map((r) => (r.id !== id ? r : { ...r, l: r.l.map((e) => (got[e.seat] ? { seat: e.seat, ask: got[e.seat] } : e)) })) }; },
+  // those people are to be asked once more, and what they had doesn't count
+  anew(f, id, seats) { return f && (f.rolls || []).some((r) => r.id === id && r.l.some((e) => seats.includes(e.seat))) ? { ...f, n: f.n + 1, rolls: f.rolls.map((r) => (r.id !== id ? r : { ...r, l: r.l.map((e) => (seats.includes(e.seat) ? { seat: e.seat } : e)) })) } : null; },
+  unwant(f, id) { return f && (f.rolls || []).some((r) => r.id === id) ? { ...f, n: f.n + 1, rolls: f.rolls.filter((r) => r.id !== id) } : null; },
+  // the answer, once, and only from the one who was asked
+  made(f, seat, b) { const is = (e) => e.seat === seat && !!e.ask && e.ask === b.re; if (!f || (b.fail !== true && !Number.isInteger(b.n)) || !(f.rolls || []).some((r) => r.l.some(is))) return null; return { ...f, n: f.n + 1, rolls: f.rolls.map((r) => ({ ...r, l: r.l.map((e) => (is(e) ? { seat, ...(b.fail ? { fail: true } : { n: b.n }) } : e)) })) }; },
+
+  // ---------- what players did ----------
+  // A player says what they did to others: a: {id: the message, seat, k: "hit", "heal" or "temp", on: to whom, m: their names then, parts or n, and whatever else Live.TOLD lists for it}. It changes nothing until the DM agrees, and waits beside the fight like a martial check.
+  // Damage goes to monsters and allies, healing to the party and allies. null: nobody they could mean is there, whether it is gone, hidden or was never there, or too much of theirs is waiting
+  deed(f, seat, b, id) {
+    if (!f || f.st !== "on" || f.id !== b.f || !f.list.some((x) => x.k === "p" && x.seat === seat) || !(b.k === "hit" ? b.parts : b.n) || (f.acts || []).filter((a) => a.seat === seat).length >= this.DEEDS) return null;
+    const on = [...new Set(b.on)].map((i) => f.list.find((x) => x.id === i)).filter((x) => x && !x.hid && (b.k === "hit" ? !this.party(x) && !x.out : x.k !== "m")); if (!on.length) return null;
+    return { ...f, n: f.n + 1, acts: (f.acts || []).concat({ id, seat, k: b.k, on: on.map((x) => x.id), m: on.map((x) => this.label(f, x)), ...(b.k === "hit" ? { parts: b.parts, ...(b.full ? { full: b.full } : {}) } : { n: b.n }), ...Object.fromEntries(["w", "h", "crit", "sv", "half"].filter((k) => b[k] !== undefined && b[k] !== "").map((k) => [k, b[k]])) }) };
+  },
+  // dealt with. same: it goes with the step that was just made
+  settled(f, id, same) { return f && (f.acts || []).some((a) => a.id === id) ? { ...f, n: same ? f.n : f.n + 1, acts: f.acts.filter((a) => a.id !== id) } : null; },
 
   // ---------- what players may know ----------
   // This is the only place that makes the players' copy, and it is made from what is allowed, not by taking secrets out. who(seat): a player's live numbers.

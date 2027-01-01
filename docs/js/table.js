@@ -171,6 +171,8 @@ function concSave(dc) { const r = rollD20("save", "Con", txt("Con ST Mod"), "Con
 async function heal(n) { const id = S.id, r = await hpRun("Healed " + n, { heal: n }); if (r) toast("Healed " + r.hp + ".", "Undo", () => { if (S.id === id) hpRun("Undid healing", { back: hpBack(r) }); }); }
 
 // ---------- dice ----------
+// whoever wants to know what is rolled with the sheet's own buttons: the Fight screen of a live game (deeds.js). Elsewhere nobody does
+const Heard = { on: () => false, hit() {}, dmg() {}, cast() {} };
 const Dice = { log: pref.get("rolls", []), mode: 0,
   // x: {dmg, crit, net: advantage from the rules, add: [[source, dice or number]]}
   roll(expr, label, x) {
@@ -200,7 +202,7 @@ async function useAmmo(i) {
 async function recoverAmmo(k) { const n = (S.x.spent || {})[k] || 0, a = ammoFor(k), b = Math.floor(n / 2); if (a && b) await setF(a.f, String(a.n + b)); delete S.x.spent[k]; extras("Recovered ammunition"); toast(b ? "Recovered " + b + " of " + n + " used." : "Nothing recovered: only 1 was used."); }
 async function attack(i, how) {
   const p = "Attack." + i + ".", nm = plain(txt(p + "Weapon") || txt(p + "Weapon Selection")), w = (K.work && K.work.atk[i - 1]) || {}; if (how !== "melee" && !(await useAmmo(i))) return;
-  const r = rollD20("atk", "", txt(p + "To Hit"), nm + (how === "thrown" ? " thrown" : " attack"), { ab: w.a || "", melee: how === "melee", w: 1, sp: (K.weap[i - 1] || {}).sp, pd: w.d }); if (r && r.hi) toast("Natural 20. Roll critical damage.", [["Roll critical", () => attackDmg(i, true, how)]]);
+  const r = rollD20("atk", "", txt(p + "To Hit"), nm + (how === "thrown" ? " thrown" : " attack"), { ab: w.a || "", melee: how === "melee", w: 1, sp: (K.weap[i - 1] || {}).sp, pd: w.d }); if (r) Heard.hit(i, r); if (r && r.hi) toast("Natural 20. Roll critical damage.", [["Roll critical", () => attackDmg(i, true, how)]]);
 }
-function attackDmg(i, crit, how) { const p = "Attack." + i + ".", nm = plain(txt(p + "Weapon") || txt(p + "Weapon Selection")), w = K.weap[i - 1] || {}, ab = K.work && K.work.atk[i - 1] ? K.work.atk[i - 1].a : ""; return Dice.roll(txt(p + "Damage"), nm + (crit ? " critical" : " damage"), { dmg: 1, crit, add: dmgAdds(w, ab) }); }
+function attackDmg(i, crit, how) { const p = "Attack." + i + ".", nm = plain(txt(p + "Weapon") || txt(p + "Weapon Selection")), w = K.weap[i - 1] || {}, ab = K.work && K.work.atk[i - 1] ? K.work.atk[i - 1].a : "", r = Dice.roll(txt(p + "Damage"), nm + (crit ? " critical" : " damage"), { dmg: 1, crit, add: dmgAdds(w, ab) }); if (r) Heard.dmg(i, r, !!crit); return r; }
 const dmgAdds = (w, ab) => { const o = []; fxOn().forEach((f) => { if (f.dmg && (!w.sp || f.any)) o.push([f.n, fv(f.dmg)]); if (f.rage && ab === "Str" && !w.sp) o.push([f.n, rageDmg()]); }); return o; };

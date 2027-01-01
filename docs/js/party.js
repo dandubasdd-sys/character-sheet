@@ -8,7 +8,7 @@ const Party = {
     const id = S.id; if (!Live.on() || !Live.relay || !id) return this.stop(); if (this.id === id && this.line && !this.over) { this.sent = ""; this.soon(); this.tk.back(); return this.draw(); }
     this.stop(); this.id = id; const mine = (this.begun = (async () => { const l = await Union.get("link", id).catch(() => null); if (this.id !== id || !Live.on()) return false; this.link = l || null; if (l) await this.claim(); return this.id === id && !!l && this.link === l; })()); if (await mine) { this.pile = Date.now(); this.connect(); this.tk.back(); this.fresh(); } this.draw();
   },
-  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Turns.f = Turns.out = null; Turns.knew = false; Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null, free: false }); this.draw(); },
+  stop() { if (this.line) this.line.end(); clearTimeout(this.t); Turns.f = Turns.out = null; Turns.knew = false; Deeds.reset(); Object.assign(this, { id: null, link: null, line: null, tk: null, dm: false, sent: "", t: 0, over: null, free: false }); this.draw(); },
   // The newest window with this character holds its place. Only that one may take changes and answer them, and it is checked in every write
   // since: when the connection was begun that the relay has just let in. If another window has taken the place after that, this news is old, and that window stays
   async claim(since) {
@@ -84,9 +84,14 @@ const Party = {
       slots: slots().filter((x) => x.max).map((x) => [x.l, x.max, x.used]), lim: row(16, (i) => { const n = p("Limited Feature " + i); return n && [n, Math.round(num("Limited Feature Max Usages " + i)), Math.round(num("Limited Feature Used " + i)), p("Limited Feature Recovery " + i)]; }), hd: row(3, (i) => num("HD" + i + " Level") && ["d" + s(val("HD" + i + " Die")), Math.round(num("HD" + i + " Level")), Math.round(num("HD" + i + " Used"))]),
       ds: [marks("Success"), marks("Fail")], insp: on("Inspiration"), init: p("Initiative bonus"), initm: [iv.net > 0 ? "advantage" : iv.net < 0 ? "disadvantage" : ""].concat(iv.add.map(([n, v]) => dstr(String(v)) + " " + n)).filter(Boolean).join(", "), pb: p("Proficiency Bonus"),
       res: [].concat(names("i") ? "Immune: " + names("i") : [], names("v") ? "Vulnerable: " + names("v") : [], row(6, (i) => p("Resistance Damage Type " + i) && "Resists: " + p("Resistance Damage Type " + i)), fx.map((x) => "Resists: " + x)),
-      sv: Object.fromEntries(abMods().map(([k]) => [k, p(k + " ST Mod")])), sk: Object.fromEntries(SK.map(([k]) => [k, p(skillField(k))])), miss: this.missing().map((x) => x[0]), did: (S.x.live || []).filter((n) => n.st && this.link && (this.link.told || {})[n.id]).slice(-8).map((n) => n.id)
+      sv: Object.fromEntries(abMods().map(([k]) => [k, p(k + " ST Mod")])), sk: Object.fromEntries(SK.map(([k]) => [k, p(skillField(k))])), miss: this.missing().map((x) => x[0]), did: (S.x.live || []).filter((n) => n.st && this.link && (this.link.told || {})[n.id]).slice(-8).map((n) => n.id), atk: this.hits()
     };
     return Live.card(c);
+  },
+  // up to six attacks: the weapons, then cantrips that deal damage. [name, to hit, damage, its type]
+  hits() {
+    const one = (s) => plain(String(s || "")).replace(/\s+/g, " ").trim(), l = [1, 2, 3, 4, 5].map((i) => "Attack." + i + ".").map((a) => [one(txt(a + "Weapon") || txt(a + "Weapon Selection")), one(txt(a + "To Hit")), one(txt(a + "Damage")), Deeds.type(txt(a + "Damage Type"))]).filter((x) => x[0]), has = new Set(l.map((x) => x[0].toLowerCase()));
+    for (const g of spellList()) for (const s of g.sp) { const n = one(s.n.replace(/\*|\s*\(R\)/g, "")); if (s.lvl || l.length > 5 || has.has(n.toLowerCase())) continue; const r = castable(g, s).r(0), q = r.rolls.find((x) => x.t); if (!q) continue; has.add(n.toLowerCase()); l.push([n, r.atk && g.atk ? one(g.atk) : s.save && g.dc ? one(g.dc + " " + s.save) : "", q.e, Live.TYPES.includes(q.t) ? q.t : ""]); } return l.slice(0, 6).map(([a, b, c, d]) => [a.slice(0, 40), b.slice(0, 16), c.slice(0, 30), d]);
   },
   // what the DM needs and this sheet doesn't have
   missing() { return [["hp", "maximum hit points", !(hpMax() > 0)], ["ac", "Armor Class", txt("AC") === ""], ["init", "initiative bonus", txt("Initiative bonus") === ""], ["cls", "class", !plain(txt("Class and Levels")).trim()], ["lv", "level", !(num("Character Level") > 0)]].filter((x) => x[2]); },
@@ -133,12 +138,11 @@ const Party = {
   now() {
     if (!this.tk || !S.ready || S.id !== this.id || !Live.on() || this.over) return null; const D = (S.x.live || []).filter((n) => n.st), see = D.find((n) => n.see); if (see) return { k: "see", id: "see " + see.id, n: see };
     const c = D.find((n) => n.c && n.c.dc && n.c.on === S.x.conc); if (c) return { k: "conc", id: "conc " + c.id, n: c };
-    const q = this.asked(); if (q && Turns.shut !== q.id) return { k: "init", id: q.id, i: q }; 
-    const w = this.waits(), i = w[0]; if (w.length < 2 && Date.now() - this.pile > 4000) this.pile = 0; const c1 = !i ? null : this.pile && w.length > 1 && !this.typing ? { k: "list", id: "list " + w.map((i) => i.id).join(), l: w } : { k: "ask", id: i.id, i }, a = this.tk.says[0];
+    const w = this.waits(), i = w[0], q = this.asked(); if (q && !(this.typing && w.some((x) => x.id === this.pid))) return { k: "init", id: q.id, i: q }; /* but not on top of an amount that is being typed */ if (w.length < 2 && Date.now() - this.pile > 4000) this.pile = 0; const c1 = !i ? null : this.pile && w.length > 1 && !this.typing ? { k: "list", id: "list " + w.map((i) => i.id).join(), l: w } : { k: "ask", id: i.id, i }, a = this.tk.says.find((x) => !x.b.a);
     return a && (!c1 || c1.id === this.shut) ? { k: "say", id: a.id, i: a } : c1; // the answer to a martial check never pushes aside a hit that is being worked out, but a hit that was closed doesn't hold it up
   },
-  // the DM asks for initiative. Once it is closed, to look at the sheet first, it keeps only its line in the bar, so a hit that comes meanwhile isn't held up
-  asked() { return this.tk && S.ready && S.id === this.id && Live.on() && !this.over && this.session() ? this.tk.asks[0] : null; },
+  // the DM asks for initiative, a check or a save. Once it is closed, to look at the sheet first, it keeps only its line in the bar, so a hit that comes meanwhile isn't held up. shut: the closed ones instead
+  asked(shut) { return (this.tk && S.ready && S.id === this.id && Live.on() && !this.over && this.session() && this.tk.asks.find((i) => Turns.shut.has(i.id) === !!shut)) || null; },
   // pile: when the app was opened, the phone unlocked or the connection came back. Two or more changes that had piled up until then come as one list
   pile: 0, hid: 0, at: null,
   awake() { if (document.hidden) this.hid = Date.now(); else if (this.hid) { if (Date.now() - this.hid > 3000) { this.pile = Date.now(); this.draw(); } this.hid = 0; } },
@@ -147,7 +151,7 @@ const Party = {
   // drawn at once, and again as soon as the engine has said where it leaves the hit points. It lies under any dialog that is open
   async prompt() {
     const e = $("#lask"); if (!e) return; const n = ++this.pn, o = this.now(); if (!o || this.shut === o.id) { if (!o) this.shut = ""; this.pid = ""; return this.put(e, ""); }
-    if (o.k === "init") return this.put(e, Turns.ask(), o.id, o); if (o.k === "say") { Turns.out = null; return this.put(e, Turns.said(o.i.b), o.id, o); } if (o.k !== "ask") return o.k === "list" ? this.pileAsk(e, o, n) : this.put(e, o.k === "see" ? this.seen(o.n) : this.concAsk(o.n), o.id, o); const y = 200 - (Date.now() - o.i.t); if (y > 0 && this.pid !== o.id) { clearTimeout(this.pw); this.pw = setTimeout(() => this.prompt(), y); return this.put(e, ""); } // a change that is taken back at once doesn't flash up
+    if (o.k === "init") return this.put(e, Turns.ask(o), o.id, o); if (o.k === "say") { Turns.out = null; return this.put(e, Turns.said(o.i.b), o.id, o); } if (o.k !== "ask") return o.k === "list" ? this.pileAsk(e, o, n) : this.put(e, o.k === "see" ? this.seen(o.n) : this.concAsk(o.n), o.id, o); const y = 200 - (Date.now() - o.i.t); if (y > 0 && this.pid !== o.id) { clearTimeout(this.pw); this.pw = setTimeout(() => this.prompt(), y); return this.put(e, ""); } // a change that is taken back at once doesn't flash up
     if (this.pid !== o.id) { this.yes = {}; this.typing = false; } const b = o.i.b; if (b.t === "cond" || b.t === "uncond") return this.put(e, this.condAsk(b), o.id, o);
     const hit = b.t === "hit", w = !hit ? { took: b.n } : this.sum(b, { k: "take", yes: this.yes }), h = hit ? this.sum(b, { k: "half", yes: this.yes }) : w, key = JSON.stringify([o.id, w.took, h.took, val("HP Current"), val("HP Temp"), hpMax()]), draw = () => { const s = this.key === key ? this.to : null; this.put(e, hit ? this.hitAsk(o.i, w, h, s) : this.gainAsk(b, s), o.id, o); }; draw(); if (this.key === key) return;
     let r = null; try { r = await hpSee([hit ? { hit: w.took, ...(b.crit ? { crit: 1 } : {}) } : b.t === "heal" ? { heal: b.n } : { temp: b.n }]); } catch (x) { return; } if (n !== this.pn) return; this.key = key; this.to = r[0]; draw();
@@ -189,14 +193,14 @@ const Party = {
   },
   async answer(k) {
     const o = this.at; if (!this.open(o) || this.going) return; const n = o.n; // what was on the screen when it was tapped, even if something else has arrived since
-    if (o.k === "init") { if (k !== "shut") return Turns.answer(k, o); Turns.shut = o.id; return this.draw(); } if (o.k === "say") { this.going = o.id; this.prompt(); try { await this.tk.reply(o.id); } finally { this.going = ""; this.draw(); } return; } if (k === "shut") { this.shut = o.id; return this.draw(); } if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
+    if (o.k === "init") { if (k !== "shut") return Turns.answer(k, o); Turns.shut.add(o.id); return this.draw(); } if (o.k === "say") { this.going = o.id; this.prompt(); try { await this.tk.reply(o.id); } finally { this.going = ""; this.draw(); } return; } if (k === "shut") { this.shut = o.id; return this.draw(); } if (k === "change" || k === "untype") { this.typing = k === "change"; return this.prompt(); }
     if (k === "fine" || k === "please") { delete n.see; if (k === "please") { this.tk.please(n.id); toast("Asked. Your DM sees it, and decides."); } return extras("Answered your DM"); }
     if (k === "each") { this.pile = 0; return this.draw(); } if (k === "all") { this.going = o.id; this.prompt(); try { await this.acceptAll(o.l); } finally { this.going = ""; this.draw(); } return; }
     if (o.k === "conc") { const c = n.c, fx = fxOn().filter((f) => f.mine); let held = k === "kept"; if (k === "roll") { held = concSave(c.dc); if (held === undefined) return; } if (!held) { c.lost = c.on; c.fx = fx; if (k === "lost") toast("Lost concentration on " + endConc(true) + "."); } delete c.dc; return extras(held ? "Kept concentration" : "Lost concentration"); }
     const how = { k, yes: { ...this.yes } }; if (k === "typed") { const v = $("#lamt").value.trim(); if (!/^\d{1,4}$/.test(v)) return $("#lamt").focus(); how.k = "change"; how.n = Number(v); }
     this.going = o.id; this.prompt(); try { await this.tk.take(o.id, how); } finally { this.going = ""; this.draw(); }
   },
-  draw() { this.bar(); this.prompt(); },
+  draw() { Deeds.answers(); this.bar(); this.prompt(); },
 
   // ---------- fingers ----------
   // During a session numbers can change at any moment, and swapping a button between press and release loses the tap. So nothing is drawn again while a finger is down. True: it has to wait
@@ -218,13 +222,13 @@ const Party = {
         if (!o && miss.length) h += say("Your sheet has no " + miss.map((x) => x[1]).join(", ").replace(/, ([^,]*)$/, " or $1"), "Your DM can't see what isn't filled in.", b("fill", miss[0][0] === "hp" ? "Set maximum" : "Fill it in", "main"), 1);
       }
     }
-    { const q = this.asked(); if (q && Turns.shut === q.id) h += say("Your DM asks for your initiative", "", b("askini", "Answer", "main")); const n = this.now(), w = this.waits().length; if (n && this.shut === n.id) h += say(n.k === "conc" ? "A save to keep " + esc(n.n.c.on) : w + (w === 1 ? " thing waits" : " things wait") + " for your answer", n.k === "conc" ? "DC " + n.n.c.dc : esc(this.what((n.i || n.l[0]).b)) + " from " + esc((n.i || n.l[0]).b.by || "your DM"), b("ask", "Answer", "main")); }
+    { const q = this.asked(true); if (q) h += say("Your DM asks for " + Turns.q(q.b).s, "", b("askini", "Answer", "main")); const n = this.now(), w = this.waits().length; if (n && this.shut === n.id) h += say(n.k === "conc" ? "A save to keep " + esc(n.n.c.on) : w + (w === 1 ? " thing waits" : " things wait") + " for your answer", n.k === "conc" ? "DC " + n.n.c.dc : esc(this.what((n.i || n.l[0]).b)) + " from " + esc((n.i || n.l[0]).b.by || "your DM"), b("ask", "Answer", "main")); }
     if (h !== this.html0 && !this.waitFor("bar", () => this.bar())) { e.innerHTML = this.html0 = h; e.hidden = !h; }
   },
   fill() { const m = this.missing(); if (!m.length) return; if (m[0][0] === "hp") return ACT.hpmax(); if (!S.edit) UI.edit(true); UI.go("build"); scrollTo(0, 0); toast({ ac: "Fill in your armor, or your scores if they are empty.", init: "Fill in your scores, or the initiative bonus.", cls: "Fill in your class and level.", lv: "Fill in your level." }[m[0][0]]); },
 
   // ---------- joining ----------
-  WHAT: '<p>While you are connected, your DM sees your name, class, level, hit points, Armor Class, speed, initiative, proficiency bonus, conditions, effects, saves, skills, passive Perception, spell save DC, spell slots, limited features, hit dice, death saves, inspiration and resistances, and what kind of device this is.</p><p class="hint">Not your notes, inventory, gold or the sheet itself. Nothing is stored on the way. Your DM\'s computer keeps the last numbers it was sent.</p>',
+  WHAT: '<p>While you are connected, your DM sees your name, class, level, hit points, Armor Class, speed, initiative, proficiency bonus, attacks, conditions, effects, saves, skills, passive Perception, spell save DC, spell slots, limited features, hit dice, death saves, inspiration and resistances, and what kind of device this is.</p><p class="hint">Not your notes, inventory, gold or the sheet itself. Nothing is stored on the way. Your DM\'s computer keeps the last numbers it was sent.</p>',
   menu() { if (!S.ready) return toast("Open a character first."); if (Ph.live) Ph.shut(); return this.link ? this.info() : this.join(); },
   async info() {
     const l = this.link; if (!l) return this.join(); const r = await Dlg.ask("Your game", '<p class="msg"><b>' + esc(l.name || "Your DM's campaign") + "</b><br>" + (this.session() ? (this.line && this.line.up && this.dm ? "A session is on, and you are connected." : "A session is on. Connecting…") : "No session is on. When your DM starts one, you are connected by yourself.") + "</p>" + this.WHAT, ["Leave this campaign", "Close"], { html: 1, cls: "narrow", ready: (d) => $("footer .main", d).classList.remove("main") });
@@ -247,7 +251,7 @@ const Party = {
     }); draw(); return d;
   },
   act(k) {
-    if (k === "askini") { Turns.shut = ""; return this.draw(); } if (k === "order") return Turns.open(); if (k === "endturn") return Turns.end();
+    if (k === "askini") { Turns.shut.clear(); return this.draw(); } if (k === "fight") { if (S.edit) UI.edit(false); UI.go("fight"); scrollTo(0, 0); return this.draw(); } if (k === "order") return Turns.open(); if (k === "endturn") return Turns.end();
     if (k === "ask") { this.shut = ""; return this.draw(); } if (k === "menu") return this.menu(); if (k === "info") return this.info(); if (k === "join") { this.over = null; this.bar(); return this.join(); } if (k === "ok") { if (this.link) this.forget(this.id); this.over = null; return this.bar(); } if (k === "fill") return this.fill(); if (k === "run") return (S.ready ? Save.now() : Promise.resolve()).then(() => Live.go("dm"));
     if (k === "here" && this.over && this.over[0] === 4001) return this.takeOver(); if (k === "here" && this.line) { this.over = null; this.line.go(); return this.bar(); } if (k === "update") return Pwa.wait ? Pwa.go() : Pwa.check();
   },
