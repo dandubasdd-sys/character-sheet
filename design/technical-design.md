@@ -204,6 +204,8 @@ Version 1.4 also changed saving. Saves run strictly one after another, and each 
 
 While a session is running, one bar sits under the character’s numbers. It shows whose turn it is, and opens the **Fight** screen, the turn order, **Martial check** and **End turn**. Outside a session it isn’t there, and the app is the same as today.
 
+The bar stays at the top when the page is scrolled, under the hit points where those stay too, so **End turn** is always in reach. On a phone held sideways the hit points scroll away to make room.
+
 The bar is drawn separately from the sheet. The sheet also waits to redraw while a finger is down, so a live update can’t swallow a tap.
 
 If an app update arrives during a session, it waits until the session ends. Today the app can reload by itself when another window takes an update.
@@ -216,6 +218,8 @@ Added on 1 January 2027, at the owner’s request. One screen with everything a 
 2. Roll in the app, or roll real dice and use **Type in what you rolled**.
 3. **Send to DM.** It waits for the DM, and the screen says whether it was used.
 
+- **On a phone,** the players’ own side is folded away behind **Your side**, so that the enemies and the first attack fit on one screen. It opens by itself for healing, and names whoever is ticked while it is folded.
+- **On a phone, Actions reads Fight** during a fight and leads here, because a roll on the Actions screen never reaches the DM. While the sheet is being edited it stays Actions.
 - Healing or temporary HP for yourself goes straight onto your own sheet. For anyone else it goes to the DM first.
 - Questions from the DM open over this screen, and never on top of an amount that is being typed.
 - **Spells with two amounts.** Toll the Dead does a d8 to someone unhurt and a d12 to someone who has lost hit points. The player can’t know which, so both are rolled and sent, and the DM’s page picks the right one for each target. The sheets write it as “(d8 if at full HP)”; the number of dice is the same for both. Other wordings are not recognised yet, and are rolled as they always were.
@@ -268,6 +272,15 @@ If the DM side is opened in a second tab, the new one takes over and the old one
 - Highest initiative first, then the higher Dexterity, then the order you put them in with the arrows. A player's device sends only the initiative bonus, so theirs is worked out from that.
 - Late arrivals slot in by their number and act this round only if their place hasn’t passed.
 - When a turn starts, the player after it gets **You’re next**. Hidden monsters are skipped when working out who that is, so nobody is told a hidden one exists.
+
+### Attacks on the DM’s page
+
+- **Whoever an attack misses is sent nothing.** The page compares the roll with each target’s Armor Class. The DM can tick **It hits them anyway**, for that one roll. Without a roll in the app, or without a known Armor Class, everyone ticked is hit, because the DM’s own dice decided.
+- **The panel stays open** after an attack, with the same targets and without the numbers, so a second press sends nothing by mistake. It says what was sent. A breath or another saving throw closes it, and always starts with nobody ticked.
+- What a monster may do in one turn (its Multiattack) is written above its attacks.
+- On a wide screen the turn order stays in view and scrolls by itself to whoever’s turn it is, once for each turn. **Start the fight** stays in view under a long list.
+- The keys **N**, **U**, **D** and **/** are shown beside what they do, on a computer with a mouse.
+- The edge of every box to type in has a contrast of at least 3 to 1 with what is around it.
 
 ### What players are sent
 

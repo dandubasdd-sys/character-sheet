@@ -17,6 +17,8 @@ const Turns = {
   who(id) { const x = id !== "dm" && this.f.l.find((y) => y.id === id); return id === "dm" ? "the DM" : x ? esc(x.n) : ""; },
 
   // ---------- the bar ----------
+  // It stays on the screen, under whatever else stays at the top, so End turn is always in reach
+  pin() { const e = [$("#vit"), $("#nav")].find((x) => x && x.offsetHeight && getComputedStyle(x).position === "sticky"); document.documentElement.style.setProperty("--pin", (e ? e.offsetHeight : 0) + "px"); },
   key() { return this.f.id + " " + this.f.r; }, ending() { return this.ended === this.key() && Date.now() - this.at < 8000; }, // after that the button is there again: the DM may have gone back to this very turn
   // bad: what is wrong with the connection, if anything is
   bar(bad) {
@@ -66,3 +68,4 @@ const Turns = {
     if (!fail) n = Math.max(-20, Math.min(99, Math.round(n))); this.bad = ""; Party.going = o.id; Party.prompt(); let ok = false; try { ok = await Party.tk.reply(o.id, init ? { t: "rolled", re: o.id, n } : { t: "made", re: o.id, ...(fail ? { fail: true } : { n }) }); } finally { Party.going = ""; Party.draw(); } if (ok) { this.total = false; toast(q.n + (fail ? ": a failure, sent to your DM." : " " + n + " sent to your DM.")); }
   }
 };
+document.addEventListener("DOMContentLoaded", () => { const o = new ResizeObserver(() => Turns.pin()); for (const q of ["#vit", "#nav"]) if ($(q)) o.observe($(q)); });
